@@ -23,10 +23,13 @@ namespace TipsyXR
         PaceLevel ticketPace;
         bool replayingFirstOrder, shiftReady;
 
-        void BuildPatron(Transform root)
+        void BuildPatron(Transform root, Transform serviceCounter)
         {
             var actor = Child("Bar patron", root);
-            actor.localPosition = new Vector3(-.10f, 1.47f, 1.44f);
+            // The authored sheets end at the torso. Seat the atlas baseline
+            // behind the far worktop edge so the counter covers that cut.
+            Vector3 farRim = serviceCounter.TransformPoint(new Vector3(-.04f, .5f, .5f));
+            actor.localPosition = root.InverseTransformPoint(farRim) + new Vector3(0f, -.054f, .018f);
             var picture = actor.gameObject.AddComponent<SpriteRenderer>();
             if (!spriteMaterial) spriteMaterial = new Material(Shader.Find("Universal Render Pipeline/2D/Sprite-Unlit-Default"));
             picture.sharedMaterial = spriteMaterial;

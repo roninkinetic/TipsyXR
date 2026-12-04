@@ -59,11 +59,10 @@ namespace TipsyXR.Gameplay
             foreach (var vessel in nearby)
             {
                 if (!vessel) { inside.Remove(vessel); continue; }
-                if (!vessel.Grab || !vessel.Grab.IsHeld ||
-                    Vector3.Dot(vessel.Grab.GetTrackedRotation() * Vector3.up, transform.up) > InvertedThreshold) continue;
+                if (!IsTipped(vessel.Grab, transform)) continue;
 
                 Vector3 localMouth = LocalMouth(vessel);
-                if (OverBasin(vessel.Grab.GetTrackedPoint(localMouth))) Empty(vessel);
+                if (IsOverBasin(transform.InverseTransformPoint(vessel.Grab.GetTrackedPoint(localMouth)))) Empty(vessel);
             }
             nearby.Clear();
         }
@@ -71,15 +70,15 @@ namespace TipsyXR.Gameplay
         void OnDropped(Grabbable item)
         {
             var vessel = item.GetComponent<DrinkVessel>();
-            if (vessel && OverBasin(item.Body.position)) Empty(vessel);
+            if (vessel && IsOverBasin(transform.InverseTransformPoint(item.Body.position))) Empty(vessel);
         }
 
-        bool OverBasin(Vector3 point)
-        {
-            Vector3 local = transform.InverseTransformPoint(point);
-            return Mathf.Abs(local.x) <= HalfOpeningWidth && Mathf.Abs(local.z) <= HalfOpeningDepth &&
-                local.y >= -.045f && local.y <= MaximumDropHeight;
-        }
+        internal static bool IsTipped(Grabbable glass, Transform sink) => glass && glass.IsHeld &&
+            Vector3.Dot(glass.GetTrackedRotation() * Vector3.up, sink.up) <= InvertedThreshold;
+
+        internal static bool IsOverBasin(Vector3 local) =>
+            Mathf.Abs(local.x) <= HalfOpeningWidth && Mathf.Abs(local.z) <= HalfOpeningDepth &&
+            local.y >= -.045f && local.y <= MaximumDropHeight;
 
         void Empty(DrinkVessel vessel)
         {
@@ -89,13 +88,9 @@ namespace TipsyXR.Gameplay
 
             if (dumpEffect && mix.TotalMl > .001f)
             {
-                var grab = vessel.Grab;
-                var localMouth = LocalMouth(vessel);
-                var opening = grab.IsHeld ? grab.GetTrackedPoint(localMouth) : grab.Body.position +
-                    grab.Body.rotation * Vector3.Scale(localMouth, vessel.transform.lossyScale);
+                var heldGlass = vessel.Grab.IsHeld ? vessel.Grab : null;
                 var drain = transform.TransformPoint(new Vector3(0f, -.022f, .025f));
-                dumpEffect.Play(opening, drain, vessel.MixedLiquidColor(), mix.TotalMl,
-                    grab.IsHeld ? vessel.Mouth : null, splashOnly: !grab.IsHeld);
+                dumpEffect.Play(drain, vessel.MixedLiquidColor(), mix.TotalMl, heldGlass, LocalMouth(vessel));
             }
             vessel.ClearDrink();
             Drained?.Invoke(vessel);

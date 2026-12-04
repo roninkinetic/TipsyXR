@@ -29,9 +29,12 @@ namespace TipsyXR.Interaction
         Vector3 gripPosition;
         Quaternion gripRotation;
         Transform homeParent;
+        Func<Pose, Pose> heldPoseConstraint;
+        RestingSurfacePlacement restingSurfaces;
+        BoxCollider restingFootprint;
         bool previousKinematic, previousGravity;
         CollisionDetectionMode previousCollisionMode;
-        bool hasHome, hasGripPose;
+        bool hasHome, hasGripPose, parked;
 
         void Awake() { cachedBody = GetComponent<Rigidbody>(); }
         void Start() { if (!hasHome) CaptureHome(); }
@@ -56,32 +59,46 @@ namespace TipsyXR.Interaction
             hasGripPose = true;
         }
 
+        internal void ConstrainHeldPose(Func<Pose, Pose> constrain) => heldPoseConstraint = constrain;
+
+        internal void ConfigureRestingSurfaces(RestingSurfacePlacement placement, BoxCollider footprint)
+        {
+            restingSurfaces = placement;
+            restingFootprint = footprint;
+            restingSurfaces.AddProp(this, footprint);
+            RememberBodySettings();
+            RestOnSurface();
+        }
+
         public bool TryAcquire(XRHand hand, bool alignToGrip = true, bool fromDistance = false)
         {
             if (!isActiveAndEnabled || hand == null || Owner != null || (fromDistance && !AllowRemoteGrab)) return false;
             Owner = hand;
-            grabOffset = fromDistance ? Vector3.zero : hand.transform.InverseTransformPoint(transform.position);
-            grabRotation = Quaternion.Inverse(hand.transform.rotation) * transform.rotation;
+            // A placement may have moved the body before the next interpolation update.
+            Vector3 position = parked ? Body.position : transform.position;
+            Quaternion rotation = parked ? Body.rotation : transform.rotation;
+            grabOffset = fromDistance ? Vector3.zero : hand.transform.InverseTransformPoint(position);
+            grabRotation = Quaternion.Inverse(hand.transform.rotation) * rotation;
             if (hasGripPose && alignToGrip)
             {
                 grabRotation = gripRotation;
                 grabOffset = -(grabRotation * Vector3.Scale(gripPosition, transform.lossyScale));
             }
-            previousKinematic = Body.isKinematic;
-            previousGravity = Body.useGravity;
-            previousCollisionMode = Body.collisionDetectionMode;
-            if (!previousKinematic)
+            if (!parked) RememberBodySettings();
+            parked = false;
+            if (!Body.isKinematic)
             {
                 Body.linearVelocity = Vector3.zero;
                 Body.angularVelocity = Vector3.zero;
             }
+            Body.collisionDetectionMode = CollisionDetectionMode.ContinuousSpeculative;
             Body.isKinematic = true;
             Body.useGravity = false;
-            Body.collisionDetectionMode = CollisionDetectionMode.ContinuousSpeculative;
             if (fromDistance)
             {
-                Body.position = GetTrackedPoint(Vector3.zero);
-                Body.rotation = GetTrackedRotation();
+                Pose pose = GetHeldBodyPose();
+                Body.position = pose.position;
+                Body.rotation = pose.rotation;
             }
             Acquired?.Invoke(this);
             return true;
@@ -90,8 +107,15 @@ namespace TipsyXR.Interaction
         void FixedUpdate()
         {
             if (Owner == null) return;
-            Body.MovePosition(GetTrackedPoint(Vector3.zero));
-            Body.MoveRotation(GetTrackedRotation());
+            Pose pose = GetHeldBodyPose();
+            Body.MovePosition(pose.position);
+            Body.MoveRotation(pose.rotation);
+        }
+
+        Pose GetHeldBodyPose()
+        {
+            var pose = new Pose(GetTrackedPoint(Vector3.zero), GetTrackedRotation());
+            return heldPoseConstraint != null ? heldPoseConstraint(pose) : pose;
         }
 
         public Quaternion GetTrackedRotation() => Owner ? Owner.transform.rotation * grabRotation : transform.rotation;
@@ -111,21 +135,25 @@ namespace TipsyXR.Interaction
             {
                 // The release can occur between physics steps. Use the pose from
                 // the input sample that actually released the prop.
-                Body.position = GetTrackedPoint(Vector3.zero);
-                Body.rotation = GetTrackedRotation();
+                Pose pose = GetHeldBodyPose();
+                Body.position = pose.position;
+                Body.rotation = pose.rotation;
             }
             var oldOwner = Owner;
             Owner = null;
             oldOwner.Detach(this);
-            Body.isKinematic = previousKinematic;
-            Body.useGravity = previousGravity;
-            Body.collisionDetectionMode = previousCollisionMode;
+            RestoreBodySettings();
             if (!Body.isKinematic)
             {
                 Body.linearVelocity = Vector3.ClampMagnitude(velocity, MaximumThrowSpeed);
                 Body.angularVelocity = Vector3.ClampMagnitude(angularVelocity, MaximumAngularSpeed);
             }
-            if (drop) Dropped?.Invoke(this);
+            if (drop)
+            {
+                // Serving and disposal inspect the tracked release pose before placement adjusts it.
+                Dropped?.Invoke(this);
+                if (!IsHeld && isActiveAndEnabled) RestOnSurface();
+            }
             Released?.Invoke(this);
         }
 
@@ -133,6 +161,11 @@ namespace TipsyXR.Interaction
         {
             if (!hasHome) CaptureHome();
             if (IsHeld) Release(Vector3.zero, Vector3.zero);
+            if (parked)
+            {
+                parked = false;
+                RestoreBodySettings();
+            }
             Body.position = homeParent ? homeParent.TransformPoint(homePosition) : homePosition;
             Body.rotation = homeParent ? homeParent.rotation * homeRotation : homeRotation;
             if (!Body.isKinematic)
@@ -140,6 +173,49 @@ namespace TipsyXR.Interaction
                 Body.linearVelocity = Vector3.zero;
                 Body.angularVelocity = Vector3.zero;
             }
+            RestOnSurface();
+        }
+
+        void OnCollisionEnter(Collision collision)
+        {
+            if (IsHeld || parked || restingSurfaces == null || !restingSurfaces.IsSurface(collision.collider)) return;
+            for (int i = 0; i < collision.contactCount; i++)
+                if (Vector3.Dot(collision.GetContact(i).normal, collision.collider.transform.up) > .7f)
+                {
+                    RestOnSurface(collision.collider);
+                    return;
+                }
+        }
+
+        void RestOnSurface(Collider landing = null)
+        {
+            if (restingSurfaces == null || !restingSurfaces.TryResolve(this, restingFootprint, landing, out Pose pose)) return;
+            if (!Body.isKinematic)
+            {
+                Body.linearVelocity = Vector3.zero;
+                Body.angularVelocity = Vector3.zero;
+            }
+            Body.collisionDetectionMode = CollisionDetectionMode.ContinuousSpeculative;
+            Body.isKinematic = true;
+            Body.useGravity = false;
+            Body.position = pose.position;
+            Body.rotation = pose.rotation;
+            transform.SetPositionAndRotation(pose.position, pose.rotation);
+            parked = true;
+        }
+
+        void RememberBodySettings()
+        {
+            previousKinematic = Body.isKinematic;
+            previousGravity = Body.useGravity;
+            previousCollisionMode = Body.collisionDetectionMode;
+        }
+
+        void RestoreBodySettings()
+        {
+            Body.isKinematic = previousKinematic;
+            Body.useGravity = previousGravity;
+            Body.collisionDetectionMode = previousCollisionMode;
         }
 
         void OnDisable() { if (IsHeld) Release(Vector3.zero, Vector3.zero); }

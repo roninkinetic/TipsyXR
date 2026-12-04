@@ -1,4 +1,6 @@
 using System.Collections.Generic;
+using TipsyXR.Gameplay;
+using TipsyXR.Interaction;
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -12,8 +14,8 @@ namespace TipsyXR.Presentation
 
         struct Dump
         {
-            public Vector3 Mouth, InitialMouth, Drain;
-            public Transform HeldMouth;
+            public Vector3 Opening, Drain;
+            public Grabbable Glass;
             public Color Liquid, Splash;
             public float Start, Duration, Amount;
             public bool SplashOnly;
@@ -31,8 +33,8 @@ namespace TipsyXR.Presentation
 
         public bool IsAnimating => picture && picture.enabled;
 
-        public void Play(Vector3 mouth, Vector3 drain, Color drinkColor, float volumeMl,
-            Transform mouthTransform = null, bool splashOnly = false)
+        public void Play(Vector3 drain, Color drinkColor, float volumeMl,
+            Grabbable heldGlass = null, Vector3 opening = default)
         {
             if (!Application.isPlaying || !(volumeMl > 0f) || !isActiveAndEnabled || !PrepareMesh()) return;
 
@@ -44,19 +46,17 @@ namespace TipsyXR.Presentation
                 liquid = liquid.linear;
                 splash = splash.linear;
             }
-            Vector3 localMouth = transform.InverseTransformPoint(mouth);
             dumps[nextDump] = new Dump
             {
-                Mouth = localMouth,
-                InitialMouth = localMouth,
+                Opening = opening,
                 Drain = transform.InverseTransformPoint(drain),
-                HeldMouth = mouthTransform,
+                Glass = heldGlass,
                 Liquid = liquid,
                 Splash = splash,
                 Start = Time.time,
                 Duration = Mathf.Lerp(.48f, .73f, amount),
                 Amount = amount,
-                SplashOnly = splashOnly
+                SplashOnly = !heldGlass
             };
             nextDump = (nextDump + 1) % MaximumEffects;
         }
@@ -97,7 +97,7 @@ namespace TipsyXR.Presentation
                 if (dump.Duration <= 0f) continue;
                 float phase = (Time.time - dump.Start) / dump.Duration;
                 if (phase >= 1f) { dump = default; continue; }
-                if (!dump.SplashOnly) DrawStream(ref dump, phase, view);
+                if (!dump.SplashOnly) DrawStream(dump, phase, view);
                 DrawSplash(dump, phase, view);
             }
 
@@ -109,18 +109,21 @@ namespace TipsyXR.Presentation
             mesh.SetTriangles(triangles, 0);
         }
 
-        void DrawStream(ref Dump dump, float phase, Vector3 view)
+        internal static bool TryResolveStreamMouth(Grabbable glass, Vector3 opening, Transform sink, out Vector3 localMouth)
         {
-            if (phase >= .80f) return;
-            if (dump.HeldMouth)
-            {
-                var tracked = transform.InverseTransformPoint(dump.HeldMouth.position);
-                if ((tracked - dump.InitialMouth).sqrMagnitude < .0156f && tracked.y > dump.Drain.y + .025f)
-                    dump.Mouth = tracked;
-                else
-                    dump.HeldMouth = null;
-            }
-            Vector3 mouth = dump.Mouth;
+            localMouth = default;
+            if (!DrinkSink.IsTipped(glass, sink) ||
+                !DrinkSink.IsOverBasin(sink.InverseTransformPoint(glass.GetTrackedPoint(opening)))) return false;
+
+            // Match the rendered, interpolated glass instead of the hand pose ahead of physics.
+            localMouth = sink.InverseTransformPoint(glass.transform.TransformPoint(opening));
+            return DrinkSink.IsOverBasin(localMouth);
+        }
+
+        void DrawStream(Dump dump, float phase, Vector3 view)
+        {
+            if (phase >= .80f || !TryResolveStreamMouth(dump.Glass, dump.Opening, transform, out var mouth) ||
+                mouth.y <= dump.Drain.y + .003f) return;
             var drop = dump.Drain - mouth;
             if (drop.sqrMagnitude < .00015f) return;
             Vector3 side = Vector3.Cross(drop, view - mouth).normalized;

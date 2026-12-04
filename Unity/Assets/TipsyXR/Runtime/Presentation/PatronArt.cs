@@ -42,9 +42,11 @@ namespace TipsyXR.Presentation
                 int width = texture.width / profile.Columns;
                 float pixelsPerUnit = texture.height / StandardCellHeight;
                 sheet = new Sprite[profile.Columns];
+                // Keep a common baseline for the full atlas cells. Their authored
+                // transparent margins and expressions stay aligned during animation.
                 for (int i = 0; i < sheet.Length; i++)
                     sheet[i] = Sprite.Create(texture, new Rect(i * width, 0, width, texture.height),
-                        new Vector2(.5f, .5f), pixelsPerUnit, 0, SpriteMeshType.FullRect);
+                        new Vector2(.5f, 0f), pixelsPerUnit, 0, SpriteMeshType.FullRect);
                 atlas.Add(profile.Sheet, sheet);
             }
 

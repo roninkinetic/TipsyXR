@@ -142,14 +142,17 @@ namespace TipsyXR
 
         void BuildStation(Transform root)
         {
-            Shape("Customer service counter", PrimitiveType.Cube, root, new Vector3(0, .84f, .8f), new Vector3(2.5f, .12f, .75f), wood);
+            var counter = Shape("Customer service counter", PrimitiveType.Cube, root,
+                new Vector3(0, .84f, .8f), new Vector3(2.5f, .12f, .75f), wood);
+            AddRestingSurface(counter);
             Shape("Brass counter edge", PrimitiveType.Cube, root, new Vector3(0, .90f, .45f), new Vector3(2.5f, .012f, .018f), brass);
             Shape("Left leg", PrimitiveType.Cube, root, new Vector3(-1.08f, .39f, .8f), new Vector3(.1f, .78f, .6f), dark);
             Shape("Right leg", PrimitiveType.Cube, root, new Vector3(1.08f, .39f, .8f), new Vector3(.1f, .78f, .6f), dark);
 
-            string[] ingredients = { "gin", "vodka", "rum", "whiskey", "tequila", "spirit", "blood", "beer" };
+            string[] ingredients = { "gin", "vodka", "rum", "whiskey", "tequila", "spirit", "blood" };
             for (int i = 0; i < ingredients.Length; i++)
                 Bottle(prepStation, ingredients[i], ShelfBottlePosition(i));
+            BuildDraftBeerTap();
             foreach (var prop in stationProps)
             {
                 prop.Acquired += UpdateStationContacts;
@@ -181,7 +184,7 @@ namespace TipsyXR
             Card(coaster, "Serving paper", new Vector2(.23f, .205f), wheat);
             serveLabel = Text("Serve label", coaster, new Vector3(.015f, -.065f, -.014f), "SERVE", .047f, Ink);
             PixelArt(coaster, "Serve arrow", Art + "UI/Green_Arrow", new Vector3(0, .04f, -.018f), .041f, .048f);
-            BuildPatron(root);
+            BuildPatron(root, counter.transform);
         }
 
         void Bottle(Transform parent, string id, Vector3 position)
@@ -216,6 +219,7 @@ namespace TipsyXR
             }
             audio.WatchBottle(pour);
             grab.CaptureHome();
+            grab.ConfigureRestingSurfaces(restingSurfaces, collider);
         }
 
         void BuildMenu(Transform root)

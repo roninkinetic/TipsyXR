@@ -118,17 +118,19 @@ namespace TipsyXR
                 targetMark.localPosition = mark;
             }
 
-            bool pouring = false, spilling = false;
+            bool pouring = false, spilling = false, draining = false;
             PourBottle emptyBottle = null;
             foreach (var bottle in shelfBottles)
             {
-                pouring |= bottle.IsPouring;
+                pouring |= bottle.IsPouring && !bottle.IsDraining;
                 spilling |= bottle.IsSpilling;
+                draining |= bottle.IsDraining;
                 if (bottle.RemainingMl <= .01f && (LeftHand.HeldObject == bottle.Grab || RightHand.HeldObject == bottle.Grab))
                     emptyBottle ??= bottle;
             }
 
             string hint = spilling ? "SPILL / CHECK AIM" : pouring ? "POURING INTO GLASS"
+                : draining ? "TAP DRAINING"
                 : emptyBottle == bloodBottle ? "COLLECT BLOOD" : emptyBottle ? "RESTOCK BOTTLE"
                 : fill >= target - .02f ? "TARGET REACHED" : "TILT GENTLY TO TOP UP";
             if (fillHint.text != hint)

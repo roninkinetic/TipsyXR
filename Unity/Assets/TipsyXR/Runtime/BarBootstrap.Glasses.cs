@@ -11,6 +11,17 @@ namespace TipsyXR
         const int GlassesBeforeRecycling = 9;
         const float ShelfClearance = .15f;
         static readonly Vector3 GlassShelfSpot = new Vector3(0f, BottleShelfTop + .110f, BottleShelfDepth);
+        static readonly Vector2[] WorktopGlassSpots =
+        {
+            // Center lanes between the cutting board and sink sit closest to the player.
+            new Vector2(.025f, .53f), new Vector2(.230f, .53f),
+            new Vector2(.025f, .73f), new Vector2(.230f, .73f),
+            // Behind the basin and along the end of the worktop.
+            new Vector2(.025f, .94f), new Vector2(.230f, .94f),
+            new Vector2(.435f, .94f), new Vector2(.640f, .94f),
+            new Vector2(.960f, .51f), new Vector2(.960f, .71f),
+            new Vector2(.960f, .91f), new Vector2(.960f, 1.11f),
+        };
 
         readonly List<DrinkVessel> glasses = new List<DrinkVessel>();
         readonly Dictionary<DrinkVessel, int> glassHomes = new Dictionary<DrinkVessel, int>();
@@ -18,8 +29,8 @@ namespace TipsyXR
 
         void BuildGlassRack()
         {
-            Shape("Glass shelf board", PrimitiveType.Cube, prepStation,
-                new Vector3(0f, BottleShelfTop - .021f, BottleShelfDepth), new Vector3(.26f, .042f, .27f), wood);
+            AddRestingSurface(Shape("Glass shelf board", PrimitiveType.Cube, prepStation,
+                new Vector3(0f, BottleShelfTop - .021f, BottleShelfDepth), new Vector3(.26f, .042f, .27f), wood));
             Shape("Glass shelf lip", PrimitiveType.Cube, prepStation,
                 new Vector3(0f, BottleShelfTop - .019f, BottleShelfDepth - .133f), new Vector3(.26f, .020f, .012f), brass, false);
             Text("Clean glasses sign", prepStation,
@@ -32,7 +43,8 @@ namespace TipsyXR
         {
             var item = Child("Glass", prepStation);
             item.localPosition = position;
-            item.gameObject.AddComponent<BoxCollider>().size = new Vector3(.116f, .20f, .116f);
+            var collider = item.gameObject.AddComponent<BoxCollider>();
+            collider.size = new Vector3(.116f, .20f, .116f);
             var grab = item.gameObject.AddComponent<Grabbable>();
             grab.AllowRemoteGrab = true;
             grab.Body.mass = .25f;
@@ -49,6 +61,7 @@ namespace TipsyXR
             glasses.Add(vessel);
             stationProps.Add(grab);
             grab.CaptureHome();
+            grab.ConfigureRestingSurfaces(restingSurfaces, collider);
             grab.Acquired += itemGrab => SelectGlass(vessel);
             grab.Acquired += UpdateStationContacts;
             grab.Released += UpdateStationContacts;
@@ -94,9 +107,8 @@ namespace TipsyXR
             int slot = 0;
             while (glassHomes.ContainsValue(slot)) slot++;
             glassHomes.Add(vessel, slot);
-            float x = (slot % 6) * -.20f + .20f;
-            float depth = .54f + Mathf.Min(slot / 6, 1) * .18f;
-            var home = new Vector3(x, 1.015f + (slot / 12) * .205f, depth);
+            var spot = WorktopGlassSpots[slot % WorktopGlassSpots.Length];
+            var home = new Vector3(spot.x, 1.015f + (slot / WorktopGlassSpots.Length) * .205f, spot.y);
             vessel.Grab.SetHome(prepStation, home, Quaternion.identity);
         }
 

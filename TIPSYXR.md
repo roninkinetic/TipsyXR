@@ -76,11 +76,13 @@ Desktop preview starts without an XR loader. For a connected Quest Link headset,
 - Turn the back of your left hand toward you and tap **MENU** with your right index finger. Touch the buttons on the game menu to select a mode or open difficulty, the guide, or audio. Open **Menu Difficulty > Recipes** for the recipe book. Tap the wrist button again to close the menu.
 - The white hands use Unity XR Hands’ articulated Meta Quest sample meshes at 20% opacity. The meshes import locally from the pinned package.
 - Pinch thumb to middle finger to pick up a prop. Aim first to pull a nearby bottle or glass into your hand from its shelf. Open that pinch to release the prop.
+- Release a bottle or glass close to a counter or shelf to set it upright. Parked drinks stay in place when bumped and can be picked up again.
 - Turn around to prep. Move a clean glass from the shelf to the worktop and another appears. Pick up a glass or pour into it to choose it for finishing. The fill guide follows that glass and shows the ticket goal and spill feedback.
-- Tip a held glass into the rear sink to see the drink stream into the drain. Deliberately releasing a glass over the basin empties it with a splash. Tilt a bottle above the glass to pour, and use a shallow angle for a slower top-up.
+- Tip a held glass into the rear sink. The stream follows the rim while the glass stays tipped over the basin and splashes inside the drain. Deliberately releasing a glass over the basin empties it with a splash. Tilt a bottle above the glass to pour, and use a shallow angle for a slower top-up.
+- For draft beer, use the tap on the left prep counter under the drink shelf. Hold a glass under the spout with one hand. Pinch the handle with the other hand and pull it toward you, then release to stop the flow. The drip tray catches beer when there’s no glass under the spout.
 - Open **MINIGAMES > SHAKE** after adding two ingredients. Hold the shaker and adjust your rhythm so its icon stays in the green band for three seconds. The gold bar shows your progress.
 - Keep the hand holding the glass in view as you turn back to the patron. Hold the upright glass over **SERVE** until the coaster says **RELEASE**, then open the pinch to submit it.
-- **PLACE BAR**, **LOWER**, and **RAISE** adjust the station without moving the tracked headset. Height calibration is saved on the headset. Dropped tools return automatically, and **RESTOCK** returns the tools and refills the house bottles while preserving the drink. **RESET DRINK** empties the glass.
+- **PLACE BAR**, **LOWER**, and **RAISE** adjust the station without moving the tracked headset. Height calibration is saved on the headset. Dropped tools return automatically, and **RESTOCK** returns the tools and refills the bottles and draft tap while preserving the drink. **RESET DRINK** empties the glass.
 
 ## Build and validate
 

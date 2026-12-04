@@ -74,8 +74,8 @@ namespace TipsyXR
             var station = Child("Cutting station", root);
             var surface = Child("Cutting surface", station);
             surface.localPosition = new Vector3(-.29f, .923f, .68f);
-            Shape("Cutting wood", PrimitiveType.Cube, surface, new Vector3(0, -.012f, 0),
-                new Vector3(.44f, .022f, .43f), wheat, false);
+            AddRestingSurface(Shape("Cutting wood", PrimitiveType.Cube, surface, new Vector3(0, -.012f, 0),
+                new Vector3(.44f, .022f, .43f), wheat, false));
             knife = MakeTool(station, "Knife", new Vector3(-.46f, .932f, .475f),
                 new Vector3(.116f, .052f, .056f), StationToolArt.KnifeGrip);
             knife.ConfigureGrip(StationToolArt.KnifeGrip, Vector3.right);

@@ -1,4 +1,5 @@
 using TipsyXR.Gameplay;
+using TipsyXR.Interaction;
 using UnityEngine;
 
 namespace TipsyXR
@@ -8,7 +9,8 @@ namespace TipsyXR
         const float BottleShelfTop = 1.20f;
         const float BottleShelfDepth = .94f;
         // The Spirit spout sits right of the sprite's center; leave extra room to its left.
-        static readonly float[] RightBottleShelfSlots = { .232f, .458f, .568f, .748f };
+        static readonly float[] RightBottleShelfSlots = { .232f, .458f, .568f };
+        readonly RestingSurfacePlacement restingSurfaces = new();
         Transform prepStation;
 
         void BuildPrepFurniture(Transform root)
@@ -17,8 +19,8 @@ namespace TipsyXR
             prepStation = Child("Rear prep station", root);
             prepStation.localRotation = Quaternion.Euler(0, 180f, 0);
 
-            Shape("Prep worktop", PrimitiveType.Cube, prepStation, new Vector3(0, .84f, .79f),
-                new Vector3(2.2f, .12f, .76f), wood);
+            AddRestingSurface(Shape("Prep worktop", PrimitiveType.Cube, prepStation, new Vector3(0, .84f, .79f),
+                new Vector3(2.2f, .12f, .76f), wood));
             Shape("Prep counter edge", PrimitiveType.Cube, prepStation, new Vector3(0, .895f, .415f),
                 new Vector3(2.2f, .022f, .022f), brass, false);
             Shape("Prep cabinet left", PrimitiveType.Cube, prepStation, new Vector3(-.78f, .41f, .886f),
@@ -35,8 +37,8 @@ namespace TipsyXR
             const float thickness = .041f;
             var shelf = Child(name, prepStation);
             shelf.localPosition = new Vector3(center, BottleShelfTop, BottleShelfDepth);
-            Shape("Bottle shelf board", PrimitiveType.Cube, shelf, new Vector3(0, -thickness * .5f, 0),
-                new Vector3(.66f, thickness, .27f), wood);
+            AddRestingSurface(Shape("Bottle shelf board", PrimitiveType.Cube, shelf, new Vector3(0, -thickness * .5f, 0),
+                new Vector3(.66f, thickness, .27f), wood));
             Shape("Shelf lip", PrimitiveType.Cube, shelf, new Vector3(0, -.019f, -.133f),
                 new Vector3(.66f, .021f, .015f), brass, false);
             Shape("Shelf support", PrimitiveType.Cube, shelf, new Vector3(0, -.163f, .110f),
@@ -50,6 +52,82 @@ namespace TipsyXR
             return new Vector3(x, BottleShelfTop + .144f, BottleShelfDepth);
         }
 
+        void AddRestingSurface(GameObject surface) => restingSurfaces.AddSurface(surface.GetComponent<BoxCollider>());
+
+        void BuildDraftBeerTap()
+        {
+            var station = Child("Draft beer station", prepStation);
+            station.localPosition = new Vector3(-.73f, .90f, .71f);
+
+            Shape("Draft tower foot", PrimitiveType.Cylinder, station, new Vector3(-.02f, .012f, .046f),
+                new Vector3(.137f, .012f, .137f), dark, false);
+            Shape("Draft tower", PrimitiveType.Cylinder, station, new Vector3(-.02f, .133f, .046f),
+                new Vector3(.092f, .124f, .092f), brass, false);
+            Shape("Draft tower crown", PrimitiveType.Cylinder, station, new Vector3(-.02f, .255f, .046f),
+                new Vector3(.106f, .014f, .106f), dark, false);
+            Shape("Draft manifold", PrimitiveType.Cube, station, new Vector3(.010f, .259f, .044f),
+                new Vector3(.144f, .047f, .070f), brass, false);
+
+            var nozzle = Child("Draft nozzle", station);
+            nozzle.localPosition = new Vector3(.055f, .242f, -.153f);
+            var spout = Shape("Draft spout arm", PrimitiveType.Cylinder, station, new Vector3(nozzle.localPosition.x, .268f, -.054f),
+                new Vector3(.026f, .103f, .026f), brass, false);
+            spout.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+            Shape("Draft spout outlet", PrimitiveType.Cylinder, nozzle, new Vector3(0f, .013f, 0f),
+                new Vector3(.029f, .013f, .029f), brass, false);
+            Shape("Draft spout opening", PrimitiveType.Cylinder, nozzle, new Vector3(0f, .001f, 0f),
+                new Vector3(.016f, .001f, .016f), dark, false);
+
+            var drain = Child("Draft tray drain", station);
+            drain.localPosition = new Vector3(nozzle.localPosition.x, .022f, nozzle.localPosition.z);
+            Shape("Draft drip tray rim", PrimitiveType.Cube, drain, new Vector3(0f, -.012f, 0f),
+                new Vector3(.232f, .020f, .220f), brass, false);
+            AddRestingSurface(Shape("Draft drip tray liner", PrimitiveType.Cube, drain, new Vector3(0f, -.004f, 0f),
+                new Vector3(.210f, .007f, .198f), dark, false));
+            for (int slot = -3; slot <= 3; slot++)
+                Shape("Draft tray grate", PrimitiveType.Cube, drain, new Vector3(0f, 0f, slot * .024f),
+                    new Vector3(.194f, .002f, .005f), brass, false);
+
+            var leverSupport = Shape("Draft lever support", PrimitiveType.Cylinder, station, new Vector3(-.062f, .270f, -.056f),
+                new Vector3(.034f, .101f, .034f), dark, false);
+            leverSupport.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+            var lever = Child("Draft pull handle", station);
+            lever.localPosition = new Vector3(-.062f, .273f, -.144f);
+            Shape("Draft lever hinge", PrimitiveType.Cube, lever, Vector3.zero,
+                new Vector3(.045f, .031f, .029f), brass, false);
+            Shape("Draft lever stem", PrimitiveType.Cylinder, lever, new Vector3(0f, .033f, 0f),
+                new Vector3(.019f, .035f, .019f), brass, false);
+            Shape("Draft lever grip", PrimitiveType.Cube, lever, new Vector3(0f, .084f, 0f),
+                new Vector3(.042f, .071f, .034f), cream, false);
+            Shape("Draft lever cap", PrimitiveType.Cube, lever, new Vector3(0f, .119f, 0f),
+                new Vector3(.048f, .010f, .039f), brass, false);
+            var collider = lever.gameObject.AddComponent<BoxCollider>();
+            collider.center = new Vector3(0f, .081f, 0f);
+            collider.size = new Vector3(.058f, .086f, .048f);
+            var handle = lever.gameObject.AddComponent<Grabbable>();
+            handle.Body.interpolation = RigidbodyInterpolation.Interpolate;
+            stationProps.Add(handle);
+
+            var badge = Child("Draft beer badge", station);
+            badge.localPosition = new Vector3(-.110f, .166f, -.016f);
+            Card(badge, "Draft badge paper", new Vector2(.126f, .128f), cream, .005f);
+            PixelArt(badge, "Original beer art", Art + "Bottles/beer", new Vector3(0f, .013f, -.011f), .065f, .074f);
+            Text("Draft badge title", badge, new Vector3(0f, -.040f, -.015f), "DRAFT BEER", .018f, Ink);
+
+            var cue = Child("Draft tap instructions", station);
+            cue.localPosition = drain.localPosition + new Vector3(0f, .023f, -.117f);
+            cue.localRotation = Quaternion.Euler(35f, 0f, 0f);
+            Card(cue, "Draft instruction paper", new Vector2(.235f, .054f), wheat, .005f);
+            Text("Draft tap instruction", cue, new Vector3(0f, 0f, -.015f), "HOLD GLASS / PULL TAP", .019f, Ink);
+
+            var tap = lever.gameObject.AddComponent<DraftBeerTap>();
+            tap.Configure(handle, nozzle, drain);
+            var pour = lever.GetComponent<PourBottle>();
+            pour.PouredInto += SelectGlass;
+            shelfBottles.Add(pour);
+            audio.WatchBottle(pour);
+        }
+
         void BuildDrinkSink()
         {
             var sink = Child("Drink disposal sink", prepStation);
@@ -57,8 +135,8 @@ namespace TipsyXR
             var drain = sink.gameObject.AddComponent<DrinkSink>();
             drain.Drained += OnGlassDrained;
 
-            Shape("Basin floor", PrimitiveType.Cube, sink, new Vector3(0, -.039f, 0),
-                new Vector3(.328f, .012f, .230f), dark, false);
+            AddRestingSurface(Shape("Basin floor", PrimitiveType.Cube, sink, new Vector3(0, -.039f, 0),
+                new Vector3(.328f, .012f, .230f), dark, false));
             for (int side = -1; side <= 1; side += 2)
             {
                 Shape("Sink side rim", PrimitiveType.Cube, sink, new Vector3(side * .178f, -.018f, 0),
