@@ -130,14 +130,60 @@ namespace TipsyXR.Tests
             int payout = orders.Cash;
 
             lesson.Replay();
-            lesson.Skip();
+            Assert.That(orders.IsPractice, Is.True);
+            glass.Mix.AddLiquid("gin", 225f);
+            Assert.That(orders.Submit(glass), Is.True);
+            Assert.That(lesson.Stage, Is.EqualTo(PatronStage.Complete));
+            Assert.That(orders.Cash, Is.EqualTo(payout));
+            Assert.That(orders.ServedCount, Is.EqualTo(1));
+            lesson.Continue();
             Assert.That(orders.CurrentRecipe.Id, Is.EqualTo("golden_shot"));
             Assert.That(orders.CurrentOrderComplete, Is.True);
+            Assert.That(orders.IsPractice, Is.False);
 
             glass.Mix.AddLiquid("tequila", 112.5f);
             glass.Mix.AddLiquid("whiskey", 112.5f);
             Assert.That(orders.Submit(glass), Is.False);
             Assert.That(orders.Cash, Is.EqualTo(payout));
+        }
+
+        [Test]
+        public void ReplayKeepsTheLiveDrinkAndItsFinishesWhenReturningToTheTicket()
+        {
+            lesson.Skip();
+            orders.SetRecipe("cherry_bomb");
+            glass.Mix.AddLiquid("spirit", 150f);
+            glass.Mix.AddLiquid("rum", 105f);
+            glass.Mix.AddProcessing("shaken");
+            glass.Mix.Garnishes.Add("cherry");
+            glass.Mix.Garnishes.Add("cherry");
+            glass.Mix.HasIce = true;
+
+            lesson.Replay();
+            Assert.That(glass.Mix.TotalMl, Is.Zero);
+            Assert.That(glass.Mix.Garnishes, Is.Empty);
+            glass.Mix.AddLiquid("gin", 110f);
+            lesson.Skip();
+
+            Assert.That(orders.CurrentRecipe.Id, Is.EqualTo("cherry_bomb"));
+            Assert.That(orders.CurrentOrderComplete, Is.False);
+            Assert.That(glass.Mix.Ingredients.Keys, Is.EqualTo(new[] { "spirit", "rum" }));
+            Assert.That(glass.Mix.Ingredients["spirit"], Is.EqualTo(150f));
+            Assert.That(glass.Mix.Ingredients["rum"], Is.EqualTo(100f));
+            Assert.That(glass.Mix.OverflowMl, Is.EqualTo(5f));
+            Assert.That(glass.Mix.ProcessingTags, Does.Contain("shaken"));
+            Assert.That(glass.Mix.Garnishes, Is.EqualTo(new[] { "cherry", "cherry" }));
+            Assert.That(glass.Mix.HasIce, Is.True);
+        }
+
+        [Test]
+        public void SkippingTheInitialLessonClearsItsPracticePour()
+        {
+            glass.Mix.AddLiquid("gin", 30f);
+            lesson.Skip();
+
+            Assert.That(orders.CurrentRecipe.Id, Is.EqualTo("gum"));
+            Assert.That(glass.Mix.TotalMl, Is.Zero);
         }
 
         [Test]
@@ -153,6 +199,25 @@ namespace TipsyXR.Tests
             orders.SetRecipe("exorcist");
             orders.NextOrder("Vampire");
             Assert.That(orders.CurrentRecipe.Id, Is.EqualTo("benny_drown"));
+        }
+
+        [Test]
+        public void DeferredSpeciesOrdersSurviveFishingAndResumeTheRegularCatalog()
+        {
+            lesson.Skip();
+            orders.SetRecipe("exorcist");
+            orders.NextOrder("human");
+            Assert.That(orders.CurrentRecipe.Id, Is.EqualTo("ginger"));
+
+            orders.SetRecipe("fish_oil");
+            orders.NextOrder("vampire");
+            Assert.That(orders.CurrentRecipe.Id, Is.EqualTo("benny_drown"));
+            orders.NextOrder("human");
+            Assert.That(orders.CurrentRecipe.Id, Is.EqualTo("the_old_man"));
+            orders.NextOrder("vampire");
+            Assert.That(orders.CurrentRecipe.Id, Is.EqualTo("charlie_charlie"));
+            orders.NextOrder("vampire");
+            Assert.That(orders.CurrentRecipe.Id, Is.EqualTo("martini"));
         }
 
         GameObject Child(string name)

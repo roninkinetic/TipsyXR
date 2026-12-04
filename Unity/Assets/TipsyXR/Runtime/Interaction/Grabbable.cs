@@ -17,6 +17,7 @@ namespace TipsyXR.Interaction
         }
         public XRHand Owner { get; private set; }
         public bool IsHeld => Owner != null;
+        public bool AllowRemoteGrab;
         public float MaximumThrowSpeed = 3f;
         public float MaximumAngularSpeed = 10f;
         public event Action<Grabbable> Acquired;
@@ -49,11 +50,11 @@ namespace TipsyXR.Interaction
             hasGripPose = true;
         }
 
-        public bool TryAcquire(XRHand hand, bool alignToGrip = true)
+        public bool TryAcquire(XRHand hand, bool alignToGrip = true, bool fromDistance = false)
         {
-            if (!isActiveAndEnabled || hand == null || Owner != null) return false;
+            if (!isActiveAndEnabled || hand == null || Owner != null || (fromDistance && !AllowRemoteGrab)) return false;
             Owner = hand;
-            grabOffset = hand.transform.InverseTransformPoint(transform.position);
+            grabOffset = fromDistance ? Vector3.zero : hand.transform.InverseTransformPoint(transform.position);
             grabRotation = Quaternion.Inverse(hand.transform.rotation) * transform.rotation;
             if (hasGripPose && alignToGrip)
             {
@@ -71,6 +72,11 @@ namespace TipsyXR.Interaction
             Body.isKinematic = true;
             Body.useGravity = false;
             Body.collisionDetectionMode = CollisionDetectionMode.ContinuousSpeculative;
+            if (fromDistance)
+            {
+                Body.position = GetTrackedPoint(Vector3.zero);
+                Body.rotation = GetTrackedRotation();
+            }
             Acquired?.Invoke(this);
             return true;
         }

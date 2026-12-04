@@ -56,6 +56,24 @@ namespace TipsyXR.Domain
             if (id.Length > 0) ProcessingTags.Add(id);
         }
 
+        internal DrinkMix Copy()
+        {
+            var copy = new DrinkMix(CapacityMl);
+            copy.CopyFrom(this);
+            return copy;
+        }
+
+        internal void CopyFrom(DrinkMix source)
+        {
+            Clear();
+            GlassType = source.GlassType;
+            foreach (var ingredient in source.Ingredients) Ingredients.Add(ingredient.Key, ingredient.Value);
+            Garnishes.AddRange(source.Garnishes);
+            ProcessingTags.UnionWith(source.ProcessingTags);
+            HasIce = source.HasIce;
+            OverflowMl = source.OverflowMl;
+        }
+
         /// <summary>Empty and wash the cup. Physical capacity and glass type remain unchanged.</summary>
         public void Clear()
         {

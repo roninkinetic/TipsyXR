@@ -1,4 +1,5 @@
 using System;
+using TipsyXR.Interaction;
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -19,18 +20,23 @@ namespace TipsyXR.Gameplay.Minigames
         public float TargetAngle { get; private set; }
 
         TextMesh readout;
+        Grabbable rod;
         Action<bool> completed;
         LineRenderer targetArc, needle;
         Material rimInk, goldInk, redInk, greenInk;
         float elapsed, flashUntil;
+        bool requiresRod, castStarted, hitFlash;
         string feedback;
         string displayedMessage;
         int displayedSeconds = -1, displayedReels = -1;
 
-        public void Configure(Transform dialCenter, TextMesh display, Action<bool> onCompleted)
+        bool RodHeld => rod && rod.Owner && rod.Owner.IsTracked;
+
+        public void Configure(Transform dialCenter, TextMesh display, Action<bool> onCompleted, Grabbable fishingRod = null)
         {
             readout = display;
             completed = onCompleted;
+            rod = fishingRod;
             rimInk = MinigameDialArt.Ink(new Color32(76, 54, 43, 255));
             goldInk = MinigameDialArt.Ink(new Color32(183, 112, 19, 255));
             redInk = MinigameDialArt.Ink(new Color32(156, 53, 44, 255));
@@ -45,16 +51,19 @@ namespace TipsyXR.Gameplay.Minigames
             DrawDial();
         }
 
-        public void Begin()
+        public void Begin(bool requireHeldRod = false)
         {
             if (IsRunning) return;
             IsRunning = true;
+            requiresRod = requireHeldRod;
+            castStarted = !requiresRod;
+            hitFlash = false;
             ReelsCompleted = 0;
             MarkerAngle = 90f;
             TargetAngle = 267f;
             elapsed = 0f;
             flashUntil = 0f;
-            feedback = "Reel in the gold zone";
+            feedback = castStarted ? "Reel in the gold zone" : "Grip the rod to cast";
             if (needle) needle.sharedMaterial = redInk;
             DrawDial();
             UpdateReadout(feedback);
@@ -62,9 +71,10 @@ namespace TipsyXR.Gameplay.Minigames
 
         public void AttemptReel()
         {
-            if (!IsRunning) return;
+            if (!IsRunning || !castStarted || (requiresRod && !RodHeld) || (hitFlash && elapsed < flashUntil)) return;
             if (!IsInsideWindow(MarkerAngle, TargetAngle))
             {
+                hitFlash = false;
                 flashUntil = elapsed + .33f;
                 feedback = "Miss! Wait for gold";
                 if (needle) needle.sharedMaterial = redInk;
@@ -81,6 +91,7 @@ namespace TipsyXR.Gameplay.Minigames
 
             // Move the zone well ahead of the needle so the same input never scores twice.
             TargetAngle = Mathf.Repeat(MarkerAngle + UnityEngine.Random.Range(143f, 215f), 360f);
+            hitFlash = true;
             flashUntil = elapsed + .33f;
             feedback = "Reel!";
             if (needle) needle.sharedMaterial = greenInk;
@@ -101,6 +112,13 @@ namespace TipsyXR.Gameplay.Minigames
         void Update()
         {
             if (!IsRunning) return;
+            bool canReel = !requiresRod || RodHeld;
+            if (!castStarted)
+            {
+                if (!canReel) return;
+                castStarted = true;
+            }
+
             elapsed += Time.deltaTime;
             if (elapsed >= TimeLimit)
             {
@@ -109,10 +127,16 @@ namespace TipsyXR.Gameplay.Minigames
             }
 
             MarkerAngle = Mathf.Repeat(MarkerAngle + SweepDegreesPerSecond * Time.deltaTime, 360f);
-            if (elapsed >= flashUntil)
+            if (!canReel)
             {
                 if (needle) needle.sharedMaterial = redInk;
-                feedback = "Reel in the gold zone";
+                feedback = "Grip the rod to reel";
+            }
+            else if (elapsed >= flashUntil)
+            {
+                bool inWindow = IsInsideWindow(MarkerAngle, TargetAngle);
+                if (needle) needle.sharedMaterial = inWindow ? goldInk : redInk;
+                feedback = inWindow ? "Reel now!" : "Reel in the gold zone";
             }
             DrawNeedle();
             UpdateReadout(feedback);

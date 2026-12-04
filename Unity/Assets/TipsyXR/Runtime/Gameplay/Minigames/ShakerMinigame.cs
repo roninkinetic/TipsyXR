@@ -14,6 +14,8 @@ namespace TipsyXR.Gameplay.Minigames
         const float DrainPerSecond = .28f;
         const float StartLevel = .05f;
         const float NeedleResponse = 18f;
+        const float RecentStrokeSeconds = .58f;
+        static readonly Vector3 motionPoint = Vector3.up * .085f;
 
         Grabbable tool;
         DrinkVessel cup;
@@ -25,7 +27,9 @@ namespace TipsyXR.Gameplay.Minigames
         XRHand previousHand;
         bool keyboard, started;
         int lastKey;
-        float elapsed, targetLevel, markerBottom, markerTravel, progressBottom, trackHeight;
+        int displayedTenths = -1;
+        string displayedHint;
+        float elapsed, sinceLastPump, targetLevel, markerBottom, markerTravel, progressBottom, trackHeight;
 
         public bool IsRunning { get; private set; }
         public float Level { get; private set; }
@@ -54,6 +58,7 @@ namespace TipsyXR.Gameplay.Minigames
             started = false;
             Level = targetLevel = StartLevel;
             HeldInBand = elapsed = 0f;
+            sinceLastPump = float.PositiveInfinity;
             lastKey = 0;
             previousHand = null;
             Draw(WaitingHint(false));
@@ -92,12 +97,14 @@ namespace TipsyXR.Gameplay.Minigames
             if (!hand || !hand.IsTracked)
             {
                 previousHand = null;
+                if (!keyboard) sinceLastPump = float.PositiveInfinity;
                 return false;
             }
 
+            Vector3 toolPoint = tool.GetTrackedPoint(motionPoint);
             Vector3 position = hand.TrackingOrigin
-                ? hand.TrackingOrigin.InverseTransformPoint(hand.transform.position)
-                : hand.transform.position;
+                ? hand.TrackingOrigin.InverseTransformPoint(toolPoint)
+                : toolPoint;
             if (hand != previousHand)
             {
                 previousHand = hand;
@@ -110,6 +117,7 @@ namespace TipsyXR.Gameplay.Minigames
         void Pump()
         {
             started = true;
+            sinceLastPump = 0f;
             targetLevel = Mathf.Min(1f, targetLevel + PumpAmount);
             Pumped?.Invoke();
         }
@@ -117,26 +125,30 @@ namespace TipsyXR.Gameplay.Minigames
         void Step(float dt, bool engaged)
         {
             elapsed += dt;
+            sinceLastPump += dt;
             targetLevel = Mathf.Max(0f, targetLevel - dt * DrainPerSecond);
             Level = Mathf.Lerp(Level, targetLevel, 1f - Mathf.Exp(-NeedleResponse * dt));
-            bool inBand = Level >= GoalMin && Level <= GoalMax;
-            if (engaged && inBand)
+            bool buildingHold = engaged && IsHoldingPace(Level, sinceLastPump);
+            if (buildingHold)
                 HeldInBand += dt;
             else
                 HeldInBand = Mathf.Max(0f, HeldInBand - dt * .5f);
             string hint = !engaged ? "Grip the shaker" : Level > GoalMax ? "Slow down" :
-                inBand ? "Keep that rhythm" : "Shake a little faster";
-            Draw(hint);
+                buildingHold ? "Keep that rhythm" : "Shake a little faster";
+            Draw(hint, buildingHold);
             if (HeldInBand >= HoldSeconds) Finish(true);
             else if (elapsed >= TimeLimit) Finish(false);
         }
 
-        void Draw(string hint)
+        public static bool IsHoldingPace(float level, float timeSinceStroke) =>
+            level >= GoalMin && level <= GoalMax && timeSinceStroke <= RecentStrokeSeconds;
+
+        void Draw(string hint, bool buildingHold = false)
         {
             var markerPosition = marker.transform.localPosition;
             markerPosition.y = markerBottom + markerTravel * Level;
             marker.transform.localPosition = markerPosition;
-            marker.color = Level >= GoalMin && Level <= GoalMax ? new Color(.7f, 1f, .7f) : Color.white;
+            marker.color = buildingHold ? new Color(.7f, 1f, .7f) : Color.white;
 
             var scale = progressFill.localScale;
             scale.y = Mathf.Max(.0001f, trackHeight * Mathf.Clamp01(HeldInBand / HoldSeconds));
@@ -144,7 +156,11 @@ namespace TipsyXR.Gameplay.Minigames
             var position = progressFill.localPosition;
             position.y = progressBottom + scale.y / 2f;
             progressFill.localPosition = position;
-            readout.text = $"{hint}\n{Mathf.Max(0f, TimeLimit - elapsed):0.0}s left";
+            int tenths = Mathf.Max(0, Mathf.CeilToInt((TimeLimit - elapsed) * 10f));
+            if (displayedTenths == tenths && displayedHint == hint) return;
+            displayedTenths = tenths;
+            displayedHint = hint;
+            readout.text = $"{hint}\n{tenths * .1f:0.0}s left";
         }
 
         public void Cancel() => IsRunning = false;

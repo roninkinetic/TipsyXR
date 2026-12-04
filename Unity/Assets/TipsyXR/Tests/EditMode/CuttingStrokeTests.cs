@@ -73,6 +73,24 @@ namespace TipsyXR.Tests
             foreach (Vector2 vertex in ice) Assert.That(vertex.magnitude, Is.LessThan(.116f));
         }
 
+        [Test]
+        public void RemainingIceAllowsShortCornerShavesInsideTheOriginalBlock()
+        {
+            var original = IceBlock();
+            var ice = CuttingStroke.KeepCenterSide(original, new Vector2(-.18f, .095f), new Vector2(.18f, .095f));
+            ice = CuttingStroke.KeepCenterSide(ice, new Vector2(.095f, -.18f), new Vector2(.095f, .18f));
+            var near = new Vector2(.03f, .104f);
+            var far = new Vector2(.104f, .03f);
+
+            Assert.That(CuttingStroke.IsInsideIce(original, near), Is.True);
+            Assert.That(CuttingStroke.IsInsideIce(original, far), Is.True);
+            Assert.That(CuttingStroke.IsInsideIce(ice, near), Is.False);
+            Assert.That(CuttingStroke.IsInsideIce(ice, far), Is.False);
+            Assert.That(CuttingStroke.CrossesIce(ice, near, far, out _), Is.True);
+            var shaved = CuttingStroke.KeepCenterSide(ice, near, far);
+            Assert.That(CuttingStroke.Area(shaved), Is.LessThan(CuttingStroke.Area(ice)));
+        }
+
         static List<Vector2> IceBlock() => new List<Vector2>
         {
             new Vector2(-.14f, -.14f), new Vector2(.14f, -.14f),

@@ -20,6 +20,8 @@ namespace TipsyXR.Gameplay.Minigames
         readonly Material workpieceMaterial;
         readonly Material greenMaterial;
         readonly Material redMaterial;
+        readonly Material contactMaterial;
+        readonly Transform contactMarker;
         readonly List<Vector3> guideVertices = new List<Vector3>(384);
         readonly List<int> guideIndices = new List<int>(576);
 
@@ -35,9 +37,16 @@ namespace TipsyXR.Gameplay.Minigames
             };
             greenMaterial = CreateGuideMaterial(guideMaterial, GuideGreen);
             redMaterial = CreateGuideMaterial(guideMaterial, CoreRed);
+            contactMaterial = CreateGuideMaterial(guideMaterial, new Color32(255, 218, 123, 255));
             workpiece = AddMesh("Fruit or ice", workpieceMaterial, out pieceMesh);
             AddMesh("Cut guides", greenMaterial, out greenMesh);
             AddMesh("Ice core", redMaterial, out redMesh);
+            var contact = MinigameDialArt.MakeLine(root.transform, "Blade contact", contactMaterial, .0026f, 0f, 16);
+            contact.loop = true;
+            MinigameDialArt.Arc(contact, 0f, 360f - 360f / contact.positionCount, .0105f);
+            contactMarker = contact.transform;
+            contactMarker.localRotation = Quaternion.Euler(90f, 0f, 0f);
+            contactMarker.gameObject.SetActive(false);
             root.SetActive(false);
         }
 
@@ -90,6 +99,12 @@ namespace TipsyXR.Gameplay.Minigames
         public void UpdateIce(IReadOnlyList<Vector2> shape, float halfSize)
         {
             SetPiece(shape, new Vector2(halfSize, halfSize));
+        }
+
+        public void ShowContact(Vector2 point, bool touching)
+        {
+            if (contactMarker.gameObject.activeSelf != touching) contactMarker.gameObject.SetActive(touching);
+            if (touching) contactMarker.localPosition = new Vector3(point.x, .025f, point.y);
         }
 
         Rect SetArtwork(string id)
@@ -213,6 +228,7 @@ namespace TipsyXR.Gameplay.Minigames
             Object.Destroy(workpieceMaterial);
             Object.Destroy(greenMaterial);
             Object.Destroy(redMaterial);
+            Object.Destroy(contactMaterial);
         }
     }
 }

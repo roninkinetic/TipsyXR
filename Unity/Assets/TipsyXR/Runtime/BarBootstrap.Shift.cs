@@ -117,6 +117,7 @@ namespace TipsyXR
         void Update()
         {
             if (!shiftReady) return;
+            UpdateServiceFeedback();
             if (Application.isFocused) TickPacing(Mathf.Min(Time.unscaledDeltaTime, .25f));
             if (Time.unscaledTime >= nextPaceRedraw) DrawPacing();
         }
@@ -184,7 +185,7 @@ namespace TipsyXR
             if (lesson)
             {
                 paceReadout.text = "PRACTICE";
-                paceNote.text = "Adaptive pace starts after the lesson.";
+                paceNote.text = Orders.IsPractice ? "Your active order waits during practice." : "Adaptive pace starts after the lesson.";
                 return;
             }
 

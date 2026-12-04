@@ -1,4 +1,3 @@
-using System;
 using TipsyXR.Interaction;
 using UnityEngine;
 
@@ -17,12 +16,14 @@ namespace TipsyXR.Gameplay
         public LineRenderer Stream;
         public float SpilledMl { get; private set; }
         public bool IsPouring { get; private set; }
+        public bool IsSpilling { get; private set; }
+        public Grabbable Grab { get; private set; }
 
-        Grabbable grab;
+        readonly RaycastHit[] pourHits = new RaycastHit[16];
         float initialMl;
         Material ownedStreamMaterial;
 
-        void Awake() { grab = GetComponent<Grabbable>(); }
+        void Awake() { Grab = GetComponent<Grabbable>(); }
         void Start()
         {
             initialMl = RemainingMl;
@@ -52,29 +53,30 @@ namespace TipsyXR.Gameplay
 
         void Update()
         {
-            IsPouring = grab.IsHeld && RemainingMl > 0f && Time.timeScale > 0f
-                && Vector3.Angle(transform.up, Vector3.up) >= MinimumTiltDegrees;
+            IsSpilling = false;
+            float angle = Grab.IsHeld ? Vector3.Angle(transform.up, Vector3.up) : 0f;
+            IsPouring = Grab.IsHeld && RemainingMl > 0f && Time.timeScale > 0f && angle >= MinimumTiltDegrees;
             if (Stream) Stream.enabled = IsPouring;
             if (!IsPouring) return;
 
             var start = Spout ? Spout.position : transform.position + transform.up * .2f;
             var direction = Physics.gravity.sqrMagnitude > .01f ? Physics.gravity.normalized : Vector3.down;
-            var hits = Physics.RaycastAll(start, direction, MaximumPourDistance, ~0, QueryTriggerInteraction.Ignore);
-            Array.Sort(hits, (a, b) => a.distance.CompareTo(b.distance));
             Vector3 end = start + direction * MaximumPourDistance;
             DrinkVessel target = null;
-            foreach (var hit in hits)
+            if (TryFindPourImpact(start, direction, out var impact))
             {
-                if (hit.collider.transform.IsChildOf(transform)) continue;
-                end = hit.point;
-                target = hit.collider.GetComponentInParent<DrinkVessel>();
-                break;
+                end = impact.point;
+                target = impact.collider.GetComponentInParent<DrinkVessel>();
             }
 
-            float amount = Mathf.Min(RemainingMl, FlowMlPerSecond * Time.deltaTime);
+            // A small tilt gives the player a way to top off the glass.
+            float tilt = Mathf.InverseLerp(MinimumTiltDegrees, Mathf.Max(145f, MinimumTiltDegrees + 1f), angle);
+            float amount = Mathf.Min(RemainingMl, FlowMlPerSecond * Mathf.Lerp(.25f, 1f, tilt) * Time.deltaTime);
             RemainingMl -= amount;
             float accepted = target ? target.ReceivePour(IngredientId, amount, start, end) : 0f;
-            SpilledMl += amount - accepted;
+            float spilled = amount - accepted;
+            IsSpilling = spilled > .0001f;
+            SpilledMl += spilled;
             if (Stream)
             {
                 Stream.SetPosition(0, start);
@@ -82,8 +84,29 @@ namespace TipsyXR.Gameplay
             }
         }
 
+        bool TryFindPourImpact(Vector3 start, Vector3 direction, out RaycastHit impact)
+        {
+            RaycastHit[] hits = pourHits;
+            int count = Physics.RaycastNonAlloc(start, direction, hits, MaximumPourDistance, ~0, QueryTriggerInteraction.Ignore);
+            if (count == hits.Length)
+            {
+                hits = Physics.RaycastAll(start, direction, MaximumPourDistance, ~0, QueryTriggerInteraction.Ignore);
+                count = hits.Length;
+            }
+            float nearest = float.PositiveInfinity;
+            impact = default;
+            for (int index = 0; index < count; index++)
+            {
+                RaycastHit hit = hits[index];
+                if (hit.distance >= nearest || hit.collider.transform.IsChildOf(transform)) continue;
+                nearest = hit.distance;
+                impact = hit;
+            }
+            return impact.collider != null;
+        }
+
         public void Refill() { RemainingMl = initialMl > 0f ? initialMl : 1000f; SpilledMl = 0f; }
-        void OnDisable() { IsPouring = false; if (Stream) Stream.enabled = false; }
+        void OnDisable() { IsPouring = IsSpilling = false; if (Stream) Stream.enabled = false; }
         void OnDestroy() { if (ownedStreamMaterial) Destroy(ownedStreamMaterial); }
     }
 }

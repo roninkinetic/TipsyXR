@@ -36,10 +36,19 @@ namespace TipsyXR.Gameplay
             {
                 if (!vessel) { inside.Remove(vessel); attempted.Remove(vessel); continue; }
                 if (vessel.Grab.IsHeld) { attempted.Remove(vessel); continue; }
-                if (attempted.Contains(vessel) || vessel.Mix.TotalMl <= .1f) continue;
+                if (attempted.Contains(vessel) || !CanServeAtPlacement(vessel)) continue;
                 attempted.Add(vessel);
                 Orders.Submit(vessel);
             }
+        }
+
+        public bool CanServeAtPlacement(DrinkVessel vessel)
+        {
+            if (!Orders || Orders.CurrentOrderComplete || !vessel || !inside.ContainsKey(vessel) || vessel.Mix.TotalMl <= .1f)
+                return false;
+            Vector3 placement = transform.InverseTransformPoint(vessel.transform.position);
+            return Mathf.Abs(placement.x) <= .55f && Mathf.Abs(placement.z) <= .55f
+                && Vector3.Dot(vessel.transform.up, transform.up) >= .72f;
         }
         void OnDisable() { inside.Clear(); attempted.Clear(); }
     }

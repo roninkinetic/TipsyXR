@@ -91,9 +91,14 @@ namespace TipsyXR
         void ReplayPatron()
         {
             guide.SetActive(false);
-            ResetStation();
             replayingFirstOrder = !patronTutorial.Visible && !Orders.IsGinTutorial;
-            patronTutorial.Replay();
+            if (replayingFirstOrder)
+            {
+                patronTutorial.Replay();
+                CancelActivity();
+                ReleaseHands();
+                ReturnPropsHome();
+            }
             RefreshPatronCard();
         }
 

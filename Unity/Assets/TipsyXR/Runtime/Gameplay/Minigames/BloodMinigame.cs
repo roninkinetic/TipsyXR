@@ -11,7 +11,7 @@ namespace TipsyXR.Gameplay.Minigames
         const int CellCount = 10;
         const float BottleCapacity = 1000f;
         const float MaximumCellMl = 25f;
-        const float FirstSpawn = .15f;
+        const float FirstSpawn = .45f;
         const float SpawnInterval = .57f;
 
         static readonly Vector2[] TargetSlots =
@@ -23,6 +23,7 @@ namespace TipsyXR.Gameplay.Minigames
         public bool IsRunning { get; private set; }
         public int CollectedDrops { get; private set; }
         public float EarnedMl { get; private set; }
+        public float RefilledMl { get; private set; }
         public IReadOnlyList<BloodTimingTarget> ActiveTargets => targets;
         public event Action<Vector3> TargetHit;
 
@@ -67,7 +68,7 @@ namespace TipsyXR.Gameplay.Minigames
             elapsed = 0f;
             spawned = 0;
             CollectedDrops = 0;
-            EarnedMl = 0f;
+            EarnedMl = RefilledMl = 0f;
             feedback = "Hit when the rings meet";
             UpdateReadout(feedback);
         }
@@ -90,20 +91,21 @@ namespace TipsyXR.Gameplay.Minigames
                 return;
             }
 
-            if (spawned < CellCount && elapsed >= FirstSpawn + spawned * SpawnInterval)
-            {
-                SpawnTarget(TargetSlots[spawned % TargetSlots.Length]);
-                spawned++;
-            }
             for (int i = targets.Count - 1; i >= 0; i--)
             {
                 if (!targets[i].Advance(Time.deltaTime)) RemoveAt(i);
+            }
+            while (spawned < CellCount && elapsed >= FirstSpawn + spawned * SpawnInterval)
+            {
+                float age = elapsed - (FirstSpawn + spawned * SpawnInterval);
+                SpawnTarget(TargetSlots[spawned % TargetSlots.Length], age);
+                spawned++;
             }
             if (spawned == CellCount && targets.Count == 0) Finish();
             else UpdateReadout(feedback);
         }
 
-        void SpawnTarget(Vector2 position)
+        void SpawnTarget(Vector2 position, float age)
         {
             var node = new GameObject("Blood drop target");
             node.transform.SetParent(targetParent, false);
@@ -111,6 +113,7 @@ namespace TipsyXR.Gameplay.Minigames
             var target = node.AddComponent<BloodTimingTarget>();
             target.Configure(darkInk, redInk, goldInk, dropSprite, dropMaterial, Collect);
             targets.Add(target);
+            if (!target.Advance(age)) RemoveAt(targets.Count - 1);
         }
 
         void Collect(BloodTimingTarget target)
@@ -119,13 +122,20 @@ namespace TipsyXR.Gameplay.Minigames
             int index = targets.IndexOf(target);
             if (index < 0) return;
 
-            TargetHit?.Invoke(target.transform.position);
             float quality = target.Quality;
             if (quality >= .18f)
             {
-                EarnedMl += Mathf.Round(MaximumCellMl * quality);
+                float amount = Mathf.Round(MaximumCellMl * quality);
+                EarnedMl += amount;
+                if (bottle)
+                {
+                    float credited = Mathf.Clamp(amount, 0f, Mathf.Max(0f, BottleCapacity - bottle.RemainingMl));
+                    bottle.RemainingMl += credited;
+                    RefilledMl += credited;
+                }
                 CollectedDrops++;
                 feedback = quality >= .8f ? "Perfect timing!" : "Drop collected";
+                TargetHit?.Invoke(target.transform.position);
             }
             else feedback = "Too early";
             RemoveAt(index);
@@ -150,14 +160,8 @@ namespace TipsyXR.Gameplay.Minigames
         {
             IsRunning = false;
             ClearTargets();
-            float credited = 0f;
-            if (bottle)
-            {
-                credited = Mathf.Clamp(EarnedMl, 0f, Mathf.Max(0f, BottleCapacity - bottle.RemainingMl));
-                bottle.RemainingMl += credited;
-            }
-            UpdateReadout(credited > 0f ? $"Refilled {credited:0} mL" : EarnedMl > 0f ? "Bottle is full" : "No drops collected");
-            completed?.Invoke(credited);
+            UpdateReadout(RefilledMl > 0f ? $"Refilled {RefilledMl:0} mL" : EarnedMl > 0f ? "Bottle is full" : "No drops collected");
+            completed?.Invoke(RefilledMl);
         }
 
         void UpdateReadout(string message)
@@ -168,7 +172,7 @@ namespace TipsyXR.Gameplay.Minigames
             displayedSeconds = seconds;
             displayedDrops = CollectedDrops;
             displayedMessage = message;
-            readout.text = $"{CollectedDrops}/{CellCount} drops   {seconds}s\n{message}";
+            readout.text = $"{CollectedDrops}/{CellCount} drops   {seconds}s   +{RefilledMl:0} mL\n{message}";
         }
 
         void OnDisable() => Cancel();

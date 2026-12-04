@@ -14,7 +14,7 @@ namespace TipsyXR
         Activity? selectedActivity;
         GameObject activityMenu, activityCard, cutScene, shakeScene, fishingScene, bloodScene;
         TextMesh activityTitle, activityBody;
-        WorldButton activityStart;
+        WorldButton activityStart, fishingReel;
         CuttingStation cutting;
         ShakerMinigame shaking;
         FishingMinigame fishing;
@@ -47,7 +47,7 @@ namespace TipsyXR
             activityTitle = Text("Minigame lesson title", card, new Vector3(0, .129f, -.019f), "", .047f, Ink);
             activityBody = Text("Minigame instructions", card, new Vector3(0, .027f, -.019f), "", .036f, Ink);
             activityStart = Button(card, "TRY IT", new Vector3(-.084f, -.117f, -.021f), StartActivity, .25f, .060f);
-            Button(card, "BACK", new Vector3(.142f, -.117f, -.021f), CancelActivity, .142f, .060f);
+            Button(card, "BACK", new Vector3(.142f, -.117f, -.021f), LeaveActivity, .142f, .060f);
             activityCard = card.gameObject;
             activityCard.SetActive(false);
 
@@ -160,8 +160,8 @@ namespace TipsyXR
             {
                 if (won) fishOrderWaiting = true;
                 FinishActivity(won, won ? "A fish patron is waiting. Take the next order." : "The fish got away. Try again from Minigames.");
-            });
-            Button(panel, "REEL", new Vector3(0, -.199f, -.025f), fishing.AttemptReel, .22f, .056f);
+            }, rod);
+            fishingReel = Button(panel, "REEL", new Vector3(0, -.199f, -.025f), fishing.AttemptReel, .22f, .056f);
             station.gameObject.SetActive(false);
             return station.gameObject;
         }
@@ -250,6 +250,16 @@ namespace TipsyXR
         {
             if (!selectedActivity.HasValue || activityRunning) return;
             var activity = selectedActivity.Value;
+            if (activity == Activity.Fishing && fishOrderWaiting)
+            {
+                activityBody.text = "A fish patron is already waiting.\nTake the next order to seat them.";
+                return;
+            }
+            if ((activity == Activity.LemonHalf || activity == Activity.LemonSlice) && Glass.Mix.Garnishes.Count >= 10)
+            {
+                activityBody.text = "The glass already has ten garnishes.\nClear finishes or finish the drink.";
+                return;
+            }
             if (activity == Activity.Shake && (Glass.Mix.Ingredients.Count < 2 || Glass.Mix.ProcessingTags.Contains("shaken")))
             {
                 activityBody.text = Glass.Mix.ProcessingTags.Contains("shaken")
@@ -271,7 +281,8 @@ namespace TipsyXR
                 case Activity.Fishing:
                     fishingScene.SetActive(true);
                     rod.ResetHome();
-                    fishing.Begin();
+                    fishingReel.gameObject.SetActive(!ControllerMode);
+                    fishing.Begin(ControllerMode);
                     break;
                 case Activity.Blood:
                     bloodScene.SetActive(true);
@@ -326,6 +337,17 @@ namespace TipsyXR
             RefreshPatronCard();
         }
 
+        void LeaveActivity()
+        {
+            if (selectedActivity == Activity.Blood && activityRunning && blood.CollectedDrops > 0)
+            {
+                FinishActivity(true, blood.RefilledMl > 0f
+                    ? $"Saved {blood.RefilledMl:0} mL in the blood bottle." : "Drops collected. Blood bottle already full.");
+                return;
+            }
+            CancelActivity();
+        }
+
         static string LessonKey(Activity activity) => "TipsyXR.Lesson." + (activity == Activity.LemonSlice ? Activity.LemonHalf : activity);
 
         static string ActivityTitle(Activity activity) => activity switch
@@ -344,10 +366,10 @@ namespace TipsyXR
                 ? "Pour two ingredients. Grip the shaker and use short, even strokes. Keep the icon in green until the gold bar fills."
                 : "Pour two ingredients. Drag the shaker back and forth or alternate Q and E. Keep the icon in green until the gold bar fills.",
             Activity.LemonHalf or Activity.LemonSlice => ControllerMode
-                ? "Grip the knife and draw the blade through the lemon along the dotted guide. Lift between cuts."
+                ? "Grip the knife. The gold ring shows blade contact. Sweep along the dotted guide and lift between cuts."
                 : "Drag the knife through the lemon along the dotted guide. Release and grab again between cuts.",
             Activity.Ice => ControllerMode
-                ? "Grip the ice shaver. Draw its edge along the green rim. Leave the red core intact and lift between strokes."
+                ? "Grip the shaver. The gold ring shows blade contact. Shave the green rim and keep the red core intact."
                 : "Drag the ice shaver across the green rim. Leave the red core intact and release between strokes.",
             Activity.Fishing => ControllerMode
                 ? "Grip the rod. Pull the trigger as the needle enters the gold zone. Land five reels to bring in a fish patron."

@@ -39,6 +39,7 @@ namespace TipsyXR.Presentation
         AudioClip wantedMusic;
         float fade, trackGain, wantedTrackGain, musicVolume, effectsVolume;
         int nextVoice, observedCash;
+        bool suspended, resumeMusic;
         Grabbable glass;
         OrderManager orders;
         Transform servePoint;
@@ -62,6 +63,7 @@ namespace TipsyXR.Presentation
             set
             {
                 effectsVolume = Mathf.Clamp01(value);
+                if (effectsVolume == 0f) StopTransientAudio();
                 SaveVolume(EffectsKey, effectsVolume);
             }
         }
@@ -134,7 +136,9 @@ namespace TipsyXR.Presentation
 
         void LateUpdate()
         {
+            if (suspended) return;
             UpdateMusic(Time.unscaledDeltaTime);
+            if (effectsVolume == 0f) return;
             for (int i = 0; i < voices.Length; i++) voices[i].volume = voiceGains[i] * effectsVolume;
             if (rattle) rattle.volume = .56f * effectsVolume;
             foreach (var bottle in pourSources)
@@ -171,7 +175,7 @@ namespace TipsyXR.Presentation
         void PlayAt(Cue cue, Vector3 position, bool spatial)
         {
             var clip = effectsClips[(int)cue];
-            if (!clip || !isActiveAndEnabled || effectsVolume <= 0f) return;
+            if (!clip || !isActiveAndEnabled || suspended || effectsVolume <= 0f) return;
 
             // Use an idle voice first and recycle the oldest when there is a burst.
             int index = nextVoice;
@@ -207,7 +211,7 @@ namespace TipsyXR.Presentation
         {
             int earned = orders.Cash - observedCash;
             observedCash = orders.Cash;
-            if (result.IsSatisfactory) Play(earned >= 30 ? Cue.CoinMedium : Cue.CoinSmall, servePoint);
+            if (result.IsSatisfactory && earned > 0) Play(earned >= 30 ? Cue.CoinMedium : Cue.CoinSmall, servePoint);
         }
 
         void PlayCut(CuttingTask task, Vector3 position, bool clean) =>
@@ -217,7 +221,7 @@ namespace TipsyXR.Presentation
 
         void PlayRattle()
         {
-            if (!rattle || !rattle.isActiveAndEnabled || !rattle.clip || effectsVolume <= 0f) return;
+            if (!rattle || !rattle.isActiveAndEnabled || !rattle.clip || suspended || effectsVolume <= 0f) return;
             rattle.volume = .56f * effectsVolume;
             rattle.Play();
         }
@@ -252,13 +256,36 @@ namespace TipsyXR.Presentation
         void OnDisable()
         {
             if (music) music.Stop();
+            StopTransientAudio();
+            if (music) music.clip = null;
+            fade = 0f;
+            resumeMusic = false;
+        }
+
+        void OnApplicationPause(bool paused)
+        {
+            if (suspended == paused) return;
+            suspended = paused;
+            if (paused)
+            {
+                resumeMusic = music && music.isPlaying;
+                if (resumeMusic) music.Pause();
+                StopTransientAudio();
+            }
+            else if (resumeMusic && music)
+            {
+                music.UnPause();
+                resumeMusic = false;
+            }
+        }
+
+        void StopTransientAudio()
+        {
             if (rattle) rattle.Stop();
             foreach (var voice in voices)
                 if (voice) voice.Stop();
             foreach (var source in pourSources.Values)
                 if (source) source.Stop();
-            if (music) music.clip = null;
-            fade = 0f;
         }
 
         void OnDestroy()

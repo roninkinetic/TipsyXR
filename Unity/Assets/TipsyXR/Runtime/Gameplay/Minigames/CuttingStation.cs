@@ -12,6 +12,7 @@ namespace TipsyXR.Gameplay.Minigames
     {
         const float WorkpieceHalf = .14f;
         const float ContactRadius = .245f;
+        const float BoardIndicatorExtent = .21f;
         const float LowestEdge = -.026f;
         const float FruitContactHeight = .046f;
         const float IceContactHeight = .034f;
@@ -23,7 +24,8 @@ namespace TipsyXR.Gameplay.Minigames
         const float FruitCutRadius = .09f;
         const float FruitStrokeRadius = .113f;
         const float FruitTolerance = .031f;
-        const float MinimumStroke = .16f;
+        const float MinimumFruitStroke = .16f;
+        const float MinimumShave = .065f;
 
         static readonly Vector2[] FruitDirections =
         {
@@ -152,13 +154,16 @@ namespace TipsyXR.Gameplay.Minigames
             }
 
             float contactHeight = task == CuttingTask.IceBall ? IceContactHeight : FruitContactHeight;
+            bool atBoard = Mathf.Abs(sample.x) <= BoardIndicatorExtent && Mathf.Abs(sample.z) <= BoardIndicatorExtent;
+            bool atDepth = sample.y >= LowestEdge && sample.y <= contactHeight;
+            art.ShowContact(new Vector2(sample.x, sample.z), atBoard && atDepth);
             if (hasEdgeSample && (sample - previousEdgeSample).sqrMagnitude <= MaximumSampleTravel * MaximumSampleTravel &&
                 CuttingStroke.TryProjectBoardContact(previousEdgeSample, sample, LowestEdge, contactHeight,
                     out Vector2 from, out Vector2 to))
             {
                 CaptureStroke(from);
                 if (IsActive) CaptureStroke(to);
-                if (sample.y < LowestEdge || sample.y > contactHeight) ClearStroke();
+                if (!atDepth) ClearStroke();
             }
             else ClearStroke();
 
@@ -189,6 +194,7 @@ namespace TipsyXR.Gameplay.Minigames
         {
             hasEdgeSample = false;
             ClearStroke();
+            art.ShowContact(Vector2.zero, false);
         }
 
         void ClearStroke()
@@ -215,13 +221,13 @@ namespace TipsyXR.Gameplay.Minigames
             bool overlaps = InWorkpiece(point);
             if (stroke.Count == 0)
             {
-                if (!InWorkpiece(previousPoint) && overlaps)
+                bool previousOverlap = InWorkpiece(previousPoint);
+                if (!previousOverlap && overlaps)
                 {
                     stroke.Add(previousPoint);
                     stroke.Add(point);
                 }
-                else if (!overlaps && !InWorkpiece(previousPoint) &&
-                    CuttingStroke.DistanceToSegment(Vector2.zero, previousPoint, point) < WorkpieceHalf)
+                else if (!overlaps && !previousOverlap && CrossesWorkpiece(previousPoint, point))
                 {
                     EvaluateCut(previousPoint, point);
                 }
@@ -248,13 +254,18 @@ namespace TipsyXR.Gameplay.Minigames
         }
 
         bool InWorkpiece(Vector2 point) => task == CuttingTask.IceBall
-            ? Mathf.Abs(point.x) < WorkpieceHalf && Mathf.Abs(point.y) < WorkpieceHalf
+            ? CuttingStroke.IsInsideIce(ice, point)
             : point.sqrMagnitude < FruitStrokeRadius * FruitStrokeRadius;
+
+        bool CrossesWorkpiece(Vector2 start, Vector2 end) => task == CuttingTask.IceBall
+            ? CuttingStroke.CrossesIce(ice, start, end, out _)
+            : CuttingStroke.DistanceToSegment(Vector2.zero, start, end) < FruitStrokeRadius;
 
         // Shared by the tracked blade and the projected desktop drag.
         void EvaluateCut(Vector2 start, Vector2 end)
         {
-            if (Vector2.Distance(start, end) < MinimumStroke) return;
+            float minimumTravel = task == CuttingTask.IceBall ? MinimumShave : MinimumFruitStroke;
+            if ((end - start).sqrMagnitude < minimumTravel * minimumTravel) return;
             if (task == CuttingTask.IceBall) TrimIce(start, end);
             else CutFruit(start, end);
         }

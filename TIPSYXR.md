@@ -8,9 +8,9 @@ The upstream Godot project is preserved byte-for-byte. All implementation is add
 
 The Unity bar keeps the original booth layout, pixel-art patrons, labelled bottles, layered shot glass, cursor and garnish sprites, title art, and Merchant Copy typeface. Props use physical colliders for two-handed grabbing, tilt pouring, motion-based shaking, and serving. All 26 recipe definitions and the ported composition and scoring rules are included. A desktop interaction preview is available.
 
-VR and MR share the same bar and running drink and order state. MR enables Meta's OpenXR camera subsystem, uses a transparent camera background, and hides the enclosing room. If passthrough is unavailable, the game returns to immersive mode and explains why. Both modes are available on the Bar Setup card.
+VR and MR share the same bar, drink, and current order. Both modes are on the Bar Setup card, which shows the active mode. TipsyXR restores the chosen mode on a tracked headset. If the passthrough provider stops, the opaque room returns while the app tries to recover it. Immersive VR remains available if recovery fails.
 
-The Unity bar includes all five Godot minigames. Shark orders the tutorial gin, the ten regular patrons rotate through service, and winning a fishing round brings in Angle or Fishman. The Guide explains preparation labels and lets players replay their first order or a minigame lesson. Completion is remembered locally. The full story, scheduled campaign events, progression, and save migration remain in the Godot game.
+The Unity bar includes all five Godot minigames. Shark orders the tutorial gin, the ten regular patrons rotate through service, and winning a fishing round brings in Angle or Fishman. Species-specific recipes wait for an eligible patron. The Guide explains preparation labels and lets players replay their first order or a minigame lesson. Shark's replay preserves an active drink and ticket and runs as practice. Lesson completion is remembered locally.
 
 The original **Piano Saxophone** plays during bar service. The **Audio** card under Bar Setup also offers **Piano Solo 1** and **Shop Theme**, with separate music and effects volume controls. Original cues cover selection, glass pickup, pouring, the shaker, cutting and shaving, blood collection, patron arrivals, and payouts.
 
@@ -28,11 +28,11 @@ Every session starts at **Steady** after the tutorial. Three quick, accurate fir
 
 | Minigame | Quest interaction and reward |
 | --- | --- |
-| Shake | Grip the 3D shaker and use short back-and-forth strokes. Build up the shaker icon, then keep it in the green zone until the gold progress bar fills. |
-| Lemon cutting | Grip the 3D knife, lower its tip to the lemon, and draw it through the dotted guide. Lift between cuts to prepare a half or slices. |
-| Ice shaving | Grip the 3D ice shaver and draw its edge along the green rim while preserving the red core. A clean shave adds an ice ball to the drink. |
-| Fishing | Grip the rod and pull its trigger when the needle reaches gold. Five successful reels attract a fish patron. |
-| Blood collection | Point at the original drop sprites and pull the trigger as each ring reaches its mark. Accurate hits replenish the blood bottle. |
+| Shake | Grip the 3D shaker and use short back-and-forth strokes. Build up the shaker icon, then keep moving in the green zone until the gold progress bar fills. |
+| Lemon cutting | Grip the 3D knife and lower its tip until the gold contact ring appears. Follow the dotted guide and lift between cuts. |
+| Ice shaving | Grip the 3D shaver and use short strokes along the remaining green rim. Keep the red core intact to add ice. |
+| Fishing | Grip the rod to start the round. Pull its trigger when the needle reaches gold. Five successful reels attract a fish patron. |
+| Blood collection | Pull the trigger as each ring reaches its mark. Successful hits credit the bottle immediately, including when leaving the round early. |
 
 The desktop preview uses mouse dragging for physical tools. Alternate **Q** and **E** as another way to shake, click **REEL** or press **Space** while holding the rod, and click blood drops to collect them. The original spectral effect is a finish, handled separately from the minigames.
 
@@ -56,12 +56,12 @@ Desktop preview starts without an XR loader. For a connected Quest Link headset,
 
 ### Quest controls
 
-- Grip: hold a nearby bottle or glass independently in either hand.
-- Tilt a held bottle past its pouring threshold, above the glass mouth, to pour. Pouring outside the glass spills and depletes the bottle.
-- Trigger: activate a pointed-at world button.
+- Grip to pick up a nearby prop. Point and grip to pull a bottle or glass within controller range into your hand.
+- Tilt above the glass to pour. A shallow pouring angle gives a slower top-up. The fill guide shows the current fill, ticket goal, and spill feedback.
+- Press the trigger to activate a world button you are pointing at.
 - Open **MINIGAMES > SHAKE** after adding two ingredients. Grip the shaker and adjust your rhythm so its icon stays in the green band for three seconds. The gold bar shows your progress.
-- Release the drink in the green **SERVE** zone to submit the order.
-- **PLACE BAR HERE**, **LOWER**, and **RAISE** adjust the virtual station without moving the tracked headset. Reset returns vessels to their positions relative to the adjusted station.
+- Hold the upright glass over **SERVE** until the coaster says **RELEASE**. Let go to submit the drink.
+- **PLACE BAR**, **LOWER**, and **RAISE** adjust the station without moving the tracked headset. Dropped tools return automatically, and **RESTOCK** returns the tools and refills the house bottles while preserving the drink. **RESET DRINK** empties the glass.
 
 ## Build and validate
 

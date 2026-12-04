@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Text;
 using TipsyXR.Domain;
 using UnityEngine;
@@ -8,30 +9,35 @@ namespace TipsyXR.Gameplay
     public sealed class OrderManager : MonoBehaviour
     {
         const string GinTutorialId = "tutorial_gin";
+        const string FishOilId = "fish_oil";
 
         public TextMesh Display;
         public TextMesh PatronDisplay;
         public RecipeDefinition CurrentRecipe { get; private set; }
         public bool IsGinTutorial => CurrentRecipe?.Id == GinTutorialId;
+        public bool IsPractice { get; private set; }
         public bool CurrentOrderComplete { get; private set; }
         public int ServedCount { get; private set; }
         public int Cash { get; private set; }
         public ScoreResult LastResult { get; private set; }
         public event Action OrderChanged;
         public event Action<ScoreResult> OrderServed;
-        string feedback, previousRegularRecipeId;
+        readonly List<RecipeDefinition> deferredSpeciesRecipes = new List<RecipeDefinition>();
+        string feedback, regularRecipeCursor;
 
         internal readonly struct Ticket
         {
             public readonly RecipeDefinition Recipe;
             public readonly bool Complete;
+            public readonly bool Practice;
             public readonly ScoreResult Result;
             public readonly string Feedback;
 
-            public Ticket(RecipeDefinition recipe, bool complete, ScoreResult result, string feedback)
+            public Ticket(RecipeDefinition recipe, bool complete, bool practice, ScoreResult result, string feedback)
             {
                 Recipe = recipe;
                 Complete = complete;
+                Practice = practice;
                 Result = result;
                 Feedback = feedback;
             }
@@ -39,32 +45,42 @@ namespace TipsyXR.Gameplay
 
         void Start() { if (CurrentRecipe == null) StartGinTutorial(); else RefreshDisplay(); }
 
-        public void StartGinTutorial()
+        public void StartGinTutorial(bool practice = false)
         {
             var recipe = new RecipeDefinition
             {
                 Id = GinTutorialId, DisplayName = "A straight gin", IdealFillRatio = .9f
             };
             recipe.Ingredients.Add("gin", 1f);
-            SetRecipe(recipe);
+            RestoreTicket(new Ticket(recipe, false, practice, null, "Tilt to pour. Release on SERVE."));
         }
 
         public void SetRecipe(RecipeDefinition recipe)
         {
             if (recipe == null) throw new ArgumentNullException(nameof(recipe));
-            string instructions = recipe.Id == GinTutorialId ? "Tilt to pour. Release on SERVE." : "Match the recipe. Release on SERVE.";
-            RestoreTicket(new Ticket(recipe, false, null, instructions));
+            if (recipe.Id != GinTutorialId && recipe.Id != FishOilId)
+            {
+                regularRecipeCursor = recipe.Id;
+                deferredSpeciesRecipes.Clear();
+            }
+            ActivateRecipe(recipe);
         }
 
-        internal Ticket CaptureTicket() => new Ticket(CurrentRecipe, CurrentOrderComplete, LastResult, feedback);
+        void ActivateRecipe(RecipeDefinition recipe)
+        {
+            string instructions = recipe.Id == GinTutorialId ? "Tilt to pour. Release on SERVE." : "Match the recipe. Release on SERVE.";
+            RestoreTicket(new Ticket(recipe, false, false, null, instructions));
+        }
+
+        internal Ticket CaptureTicket() => new Ticket(CurrentRecipe, CurrentOrderComplete, IsPractice, LastResult, feedback);
 
         internal void RestoreTicket(Ticket ticket)
         {
             CurrentRecipe = ticket.Recipe;
             CurrentOrderComplete = ticket.Complete;
+            IsPractice = ticket.Practice;
             LastResult = ticket.Result;
             feedback = ticket.Feedback;
-            if (CurrentRecipe != null && !IsGinTutorial && CurrentRecipe.Id != "fish_oil") previousRegularRecipeId = CurrentRecipe.Id;
             RefreshDisplay();
             OrderChanged?.Invoke();
         }
@@ -85,21 +101,26 @@ namespace TipsyXR.Gameplay
         public bool Submit(DrinkVessel vessel)
         {
             if (!vessel || vessel.Grab.IsHeld || vessel.Mix.TotalMl <= .1f || CurrentRecipe == null || CurrentOrderComplete) return false;
-            LastResult = DrinkScorer.Score(vessel.Mix, CurrentRecipe);
-            if (LastResult.IsSatisfactory)
+            var result = DrinkScorer.Score(vessel.Mix, CurrentRecipe);
+            LastResult = result;
+            if (result.IsSatisfactory)
             {
                 CurrentOrderComplete = true;
-                ServedCount++;
-                int payout = 10 + Mathf.RoundToInt(5f * LastResult.Score);
-                Cash += payout;
-                feedback = $"Served! {LastResult.Score * 100f:0}/100  +${payout}";
+                if (IsPractice) feedback = $"Practice served! {result.Score * 100f:0}/100";
+                else
+                {
+                    ServedCount++;
+                    int payout = 10 + Mathf.RoundToInt(5f * result.Score);
+                    Cash += payout;
+                    feedback = $"Served! {result.Score * 100f:0}/100  +${payout}";
+                }
                 vessel.ClearDrink();
                 vessel.Grab.ResetHome();
             }
-            else feedback = $"Score {LastResult.Score * 100f:0}/100\n{Correction(LastResult)}";
+            else feedback = $"Score {result.Score * 100f:0}/100\n{Correction(result)}";
             RefreshDisplay();
-            OrderServed?.Invoke(LastResult);
-            return LastResult.IsSatisfactory;
+            OrderServed?.Invoke(result);
+            return result.IsSatisfactory;
         }
 
         public void RefreshDisplay()
@@ -110,7 +131,7 @@ namespace TipsyXR.Gameplay
             float total = 0f;
             foreach (var ingredient in CurrentRecipe.Ingredients) total += ingredient.Value;
             foreach (var ingredient in CurrentRecipe.Ingredients)
-                text.Append(ingredient.Key).Append(' ').Append(total > 0f ? (ingredient.Value / total * 100f).ToString("0") : "0").Append("%   ");
+                text.Append(ingredient.Key).Append(' ').Append(total > 0f ? (ingredient.Value / total * 100f).ToString("0.#") : "0").Append("%   ");
             text.Append('\n').Append(CurrentRecipe.ProcessingTags.Contains("shaken") ? "SHAKEN" : "MIXED");
             text.Append("  /  Fill ").Append((CurrentRecipe.IdealFillRatio * 100f).ToString("0")).Append('%');
             if (!string.IsNullOrEmpty(CurrentRecipe.RequiredGlass)) text.Append("  Glass: ").Append(CurrentRecipe.RequiredGlass);
@@ -161,18 +182,40 @@ namespace TipsyXR.Gameplay
         public void NextOrder(string species = null)
         {
             if (RecipeCatalog.All.Count == 0) return;
+            if (species != null)
+            {
+                int waiting = deferredSpeciesRecipes.FindIndex(recipe => CanOrder(recipe, species));
+                if (waiting >= 0)
+                {
+                    var recipe = deferredSpeciesRecipes[waiting];
+                    deferredSpeciesRecipes.RemoveAt(waiting);
+                    ActivateRecipe(recipe);
+                    return;
+                }
+            }
+
             int currentIndex = -1;
-            string previous = species != null && CurrentRecipe?.Id == "fish_oil" ? previousRegularRecipeId : CurrentRecipe?.Id;
+            string previous = species != null ? regularRecipeCursor : CurrentRecipe?.Id;
             for (int i = 0; i < RecipeCatalog.All.Count; i++)
                 if (RecipeCatalog.All[i].Id == previous) { currentIndex = i; break; }
             for (int offset = 1; offset <= RecipeCatalog.All.Count; offset++)
             {
                 var recipe = RecipeCatalog.All[(currentIndex + offset) % RecipeCatalog.All.Count];
-                if (species != null && (recipe.Id == "fish_oil" || (recipe.AllowedSpecies.Count != 0
-                    && !recipe.AllowedSpecies.Exists(value => string.Equals(value, species, StringComparison.OrdinalIgnoreCase))))) continue;
-                SetRecipe(recipe);
+                if (species != null && recipe.Id == FishOilId) continue;
+                if (species != null && !CanOrder(recipe, species))
+                {
+                    if (!deferredSpeciesRecipes.Contains(recipe)) deferredSpeciesRecipes.Add(recipe);
+                    continue;
+                }
+
+                if (recipe.Id != FishOilId) regularRecipeCursor = recipe.Id;
+                deferredSpeciesRecipes.Remove(recipe);
+                ActivateRecipe(recipe);
                 return;
             }
         }
+
+        static bool CanOrder(RecipeDefinition recipe, string species) => recipe.AllowedSpecies.Count == 0
+            || recipe.AllowedSpecies.Exists(value => string.Equals(value, species, StringComparison.OrdinalIgnoreCase));
     }
 }

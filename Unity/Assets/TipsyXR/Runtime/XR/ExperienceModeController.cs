@@ -3,6 +3,7 @@ using System.Collections;
 using UnityEngine;
 using UnityEngine.XR;
 using UnityEngine.XR.ARFoundation;
+using UnityEngine.XR.ARSubsystems;
 using UnityEngine.XR.OpenXR;
 using UnityEngine.XR.OpenXR.Features.Meta;
 
@@ -22,12 +23,14 @@ namespace TipsyXR.XR
     {
         private const string PreferenceKey = "TipsyXR.ExperienceMode";
         private const float PassthroughStartupTimeout = 5f;
+        private const float PassthroughRecoveryDelay = .35f;
 
         [Min(0f)] public float PlacementDistance;
         [SerializeField] private float minimumHeightOffset = -0.4f;
         [SerializeField] private float maximumHeightOffset = 0.4f;
 
         private Camera headCamera;
+        private XRHeadPose headPose;
         private ARCameraManager cameraManager;
         private ARSession arSession;
         private GameObject immersiveWorld;
@@ -36,6 +39,8 @@ namespace TipsyXR.XR
         private CameraClearFlags immersiveClearFlags;
         private Coroutine pendingPassthrough;
         private bool configured;
+        private bool paused, restorePassthrough;
+        private float lastPassthroughReadyTime;
         private float floorY;
         private float heightOffset;
 
@@ -52,6 +57,7 @@ namespace TipsyXR.XR
         {
             CancelPendingSwitch();
             headCamera = camera;
+            headPose = camera != null ? camera.GetComponent<XRHeadPose>() : null;
             cameraManager = manager;
             arSession = camera != null ? camera.transform.root.GetComponentInChildren<ARSession>(true) : null;
             immersiveWorld = roomShell;
@@ -81,6 +87,7 @@ namespace TipsyXR.XR
             immersiveBackground.a = 1f;
             floorY = sharedBarRoot.position.y;
             heightOffset = 0f;
+            restorePassthrough = false;
             ApplyImmersive();
             Report("Choose Immersive VR or Mixed Reality. Your last choice is remembered.");
         }
@@ -93,17 +100,26 @@ namespace TipsyXR.XR
                 return;
             }
 
-            CancelPendingSwitch();
             PlayerPrefs.SetInt(PreferenceKey, mode == ExperienceMode.Passthrough ? 1 : 0);
             PlayerPrefs.Save();
 
             if (mode == ExperienceMode.Immersive)
             {
+                restorePassthrough = false;
+                CancelPendingSwitch();
                 ApplyImmersive();
                 Report("Immersive VR active.");
                 return;
             }
 
+            if (IsSwitching || CurrentMode == ExperienceMode.Passthrough) return;
+            BeginPassthrough(false);
+        }
+
+        public void ApplyPreferredMode() => SetMode(PreferredMode);
+
+        private void BeginPassthrough(bool recovering)
+        {
             if (cameraManager == null)
             {
                 Fallback("Mixed Reality needs the Meta passthrough camera provider. Immersive VR remains active.");
@@ -112,7 +128,7 @@ namespace TipsyXR.XR
 
             // Meta supports passthrough over a correctly configured Quest Link too.
             // A plain desktop preview cannot substitute for the physical headset camera.
-            if (!Application.isMobilePlatform && !XRSettings.isDeviceActive)
+            if (!recovering && !Application.isMobilePlatform && !XRSettings.isDeviceActive)
             {
                 Fallback("Mixed Reality needs a connected Meta Quest with passthrough support. Desktop preview uses Immersive VR.");
                 return;
@@ -135,8 +151,8 @@ namespace TipsyXR.XR
                 return;
             }
 
-            Report("Starting Mixed Reality...");
             pendingPassthrough = StartCoroutine(StartPassthrough());
+            Report(recovering ? "Restoring Mixed Reality..." : "Starting Mixed Reality...");
         }
 
         public void ToggleMode()
@@ -147,18 +163,23 @@ namespace TipsyXR.XR
 
         private IEnumerator StartPassthrough()
         {
-            // Yield once so pendingPassthrough is assigned even if the provider is already running.
-            // Quest Link can become active after scene startup, when bootstrap left AR disabled.
-            // Reuse that session; never create a second ARSession or reset its origin.
+            // Keep the opaque room while AR restarts. A frame also lets the
+            // compositor finish removing a previously stopped layer.
+            yield return null;
+            if (!arSession || !cameraManager)
+            {
+                pendingPassthrough = null;
+                Fallback("The passthrough camera is unavailable. Immersive VR remains active.");
+                yield break;
+            }
             arSession.enabled = true;
             cameraManager.enabled = true;
-            yield return null;
             float deadline = Time.realtimeSinceStartup + PassthroughStartupTimeout;
             while (Time.realtimeSinceStartup < deadline)
             {
-                if (arSession != null && arSession.subsystem != null && arSession.subsystem.running &&
-                    cameraManager != null && cameraManager.subsystem is MetaOpenXRCameraSubsystem subsystem && subsystem.running)
+                if (PassthroughReady())
                 {
+                    lastPassthroughReadyTime = Time.realtimeSinceStartup;
                     headCamera.clearFlags = CameraClearFlags.SolidColor;
                     headCamera.backgroundColor = new Color(0f, 0f, 0f, 0f);
                     if (immersiveWorld != null) immersiveWorld.SetActive(false);
@@ -178,26 +199,71 @@ namespace TipsyXR.XR
         private void ApplyImmersive()
         {
             if (cameraManager != null) cameraManager.enabled = false;
+            if (arSession != null) arSession.enabled = false;
             if (headCamera != null)
             {
                 headCamera.clearFlags = immersiveClearFlags;
                 headCamera.backgroundColor = immersiveBackground;
             }
             if (immersiveWorld != null) immersiveWorld.SetActive(true);
-            CurrentMode = ExperienceMode.Immersive;
-            ModeChanged?.Invoke(CurrentMode);
+            if (CurrentMode != ExperienceMode.Immersive)
+            {
+                CurrentMode = ExperienceMode.Immersive;
+                ModeChanged?.Invoke(CurrentMode);
+            }
         }
 
         private void Fallback(string message)
         {
+            restorePassthrough = false;
             ApplyImmersive();
             Report(message);
+        }
+
+        private bool PassthroughReady() =>
+            arSession != null && arSession.isActiveAndEnabled &&
+            arSession.subsystem is { running: true, trackingState: TrackingState.Tracking } &&
+            cameraManager != null && cameraManager.isActiveAndEnabled &&
+            cameraManager.subsystem is MetaOpenXRCameraSubsystem { running: true };
+
+        private void Update()
+        {
+            if (!configured || paused || CurrentMode != ExperienceMode.Passthrough) return;
+            float now = Time.realtimeSinceStartup;
+            if (PassthroughReady()) lastPassthroughReadyTime = now;
+            else if (now - lastPassthroughReadyTime >= PassthroughRecoveryDelay)
+            {
+                ApplyImmersive();
+                BeginPassthrough(true);
+            }
+        }
+
+        private void OnApplicationPause(bool value)
+        {
+            paused = value;
+            if (!configured) return;
+            if (paused)
+            {
+                restorePassthrough |= IsSwitching || CurrentMode == ExperienceMode.Passthrough;
+                CancelPendingSwitch();
+                if (restorePassthrough) ApplyImmersive();
+            }
+            else if (restorePassthrough)
+            {
+                restorePassthrough = false;
+                BeginPassthrough(true);
+            }
         }
 
         /// <summary>Moves content only. The tracked headset pose and XR origin are never recentered.</summary>
         public void RecenterBar()
         {
             if (!configured) return;
+            if (headPose != null && headPose.UsesHeadset && !headPose.IsTracked)
+            {
+                Report("Wait for headset tracking, then place the bar.");
+                return;
+            }
             Vector3 forward = Vector3.ProjectOnPlane(headCamera.transform.forward, Vector3.up);
             if (forward.sqrMagnitude < 0.001f)
                 forward = Vector3.ProjectOnPlane(headCamera.transform.up, Vector3.up);
@@ -235,6 +301,7 @@ namespace TipsyXR.XR
         private void OnDisable()
         {
             CancelPendingSwitch();
+            restorePassthrough = false;
             if (configured) ApplyImmersive();
         }
     }

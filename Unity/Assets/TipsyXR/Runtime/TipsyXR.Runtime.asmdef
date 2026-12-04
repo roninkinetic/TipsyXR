@@ -1,6 +1,6 @@
 {
   "name": "TipsyXR.Runtime",
   "rootNamespace": "TipsyXR",
-  "references": ["Unity.XR.ARFoundation", "Unity.XR.ARSubsystems", "Unity.XR.CoreUtils", "Unity.XR.OpenXR", "Unity.XR.MetaOpenXR"],
+  "references": ["Unity.InputSystem", "Unity.XR.ARFoundation", "Unity.XR.ARSubsystems", "Unity.XR.CoreUtils", "Unity.XR.OpenXR", "Unity.XR.MetaOpenXR"],
   "autoReferenced": true
 }

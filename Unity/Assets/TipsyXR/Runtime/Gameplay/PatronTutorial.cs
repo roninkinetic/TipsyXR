@@ -24,6 +24,7 @@ namespace TipsyXR.Gameplay
         DrinkVessel glass;
         Grabbable gin;
         OrderManager.Ticket? previousOrder;
+        DrinkMix previousDrink;
         bool useControllers;
         bool retryRequiresReset;
         string retryHint;
@@ -81,8 +82,10 @@ namespace TipsyXR.Gameplay
         public void Replay()
         {
             if (!orders || Visible) return;
-            previousOrder = orders.IsGinTutorial ? null : orders.CaptureTicket();
-            StartLesson();
+            previousOrder = orders.CurrentRecipe == null || orders.IsGinTutorial ? null : orders.CaptureTicket();
+            previousDrink = previousOrder.HasValue ? glass.Mix.Copy() : null;
+            glass.ClearDrink();
+            StartLesson(practice: true);
         }
 
         void Update() => Synchronize();
@@ -134,9 +137,9 @@ namespace TipsyXR.Gameplay
             ShowFindGin();
         }
 
-        void StartLesson()
+        void StartLesson(bool practice = false)
         {
-            if (!orders.IsGinTutorial) orders.StartGinTutorial();
+            if (practice || !orders.IsGinTutorial) orders.StartGinTutorial(practice);
             retryRequiresReset = false;
             retryHint = null;
             displayedFill = -1;
@@ -174,6 +177,9 @@ namespace TipsyXR.Gameplay
         {
             var resume = previousOrder;
             previousOrder = null;
+            if (previousDrink != null) glass.Mix.CopyFrom(previousDrink);
+            else glass.ClearDrink();
+            previousDrink = null;
             if (resume.HasValue) orders.RestoreTicket(resume.Value);
             else if (orders.IsGinTutorial) orders.NextOrder();
             Hide();

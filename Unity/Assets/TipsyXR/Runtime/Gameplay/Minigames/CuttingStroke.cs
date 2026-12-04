@@ -86,6 +86,17 @@ namespace TipsyXR.Gameplay.Minigames
             return distance > .003f;
         }
 
+        public static bool IsInsideIce(IReadOnlyList<Vector2> polygon, Vector2 point)
+        {
+            for (int i = 0; i < polygon.Count; i++)
+            {
+                Vector2 start = polygon[i];
+                Vector2 end = polygon[(i + 1) % polygon.Count];
+                if (Side(end - start, point - start) < -Epsilon) return false;
+            }
+            return true;
+        }
+
         public static List<Vector2> KeepCenterSide(IReadOnlyList<Vector2> polygon, Vector2 start, Vector2 end)
         {
             Vector2 stroke = end - start;

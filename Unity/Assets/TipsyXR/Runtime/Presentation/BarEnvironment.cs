@@ -47,9 +47,9 @@ namespace TipsyXR.Presentation
             // Local pools of warm light give the booths the same emphasis as
             // the source scene without illuminating the whole room uniformly.
             AddSpot(shell, "Left booth lamp", new Vector3(-1.5f, 2.45f, 2.42f),
-                new Vector3(-1.6f, 1.2f, 3.32f), new Color(1f, .56f, .25f), 3f, 4f, 67f);
+                new Vector3(-1.6f, 1.2f, 3.32f), new Color(1f, .62f, .32f), 2.25f, 4f, 67f);
             AddSpot(shell, "Right booth lamp", new Vector3(1.34f, 2.48f, 2.42f),
-                new Vector3(1.49f, 1.17f, 3.32f), new Color(1f, .70f, .40f), 2.3f, 4f, 65f);
+                new Vector3(1.49f, 1.17f, 3.32f), new Color(1f, .70f, .40f), 1.85f, 4f, 65f);
             AddSpot(shell, "Bar lamp", new Vector3(.22f, 2.5f, .35f),
                 new Vector3(.0f, .78f, .65f), new Color(1f, .79f, .51f), 2.4f, 3f, 86f);
         }
@@ -60,7 +60,7 @@ namespace TipsyXR.Presentation
             previousAmbientLight = RenderSettings.ambientLight;
             previousReflectionIntensity = RenderSettings.reflectionIntensity;
             RenderSettings.ambientMode = AmbientMode.Flat;
-            RenderSettings.ambientLight = new Color(.19f, .145f, .105f);
+            RenderSettings.ambientLight = new Color(.25f, .205f, .17f);
             RenderSettings.reflectionIntensity = .24f;
         }
 

@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Reflection;
 using NUnit.Framework;
 using TipsyXR.Gameplay;
 using TipsyXR.Interaction;
@@ -64,6 +65,89 @@ namespace TipsyXR.Tests
             Assert.That(left.HeldObject, Is.Null);
             Assert.That(right.TryGrab(cup.Grab), Is.True);
             Assert.That(cup.Grab.Owner, Is.SameAs(right));
+        }
+
+        [Test]
+        public void RemoteGripRequiresOptInAndPreservesDrinkAtHand()
+        {
+            var hand = Create("Reach test hand").AddComponent<XRHand>();
+            hand.transform.position = new Vector3(40f, 8f, 40f);
+            var cup = CreateVessel();
+            cup.gameObject.AddComponent<BoxCollider>().size = Vector3.one * .12f;
+            cup.transform.SetPositionAndRotation(hand.transform.position + Vector3.forward * 1.1f,
+                Quaternion.Euler(0f, 55f, 0f));
+            var initialRotation = cup.transform.rotation;
+            cup.Grab.CaptureHome();
+            cup.Mix.AddLiquid("gin", 80f);
+            Physics.SyncTransforms();
+
+            Assert.That(hand.TryGrabRemote(), Is.False);
+            Assert.That(cup.Grab.IsHeld, Is.False);
+            cup.Grab.AllowRemoteGrab = true;
+            hand.RemoteGrabDistance = .8f;
+            Assert.That(hand.TryGrabRemote(), Is.False);
+            hand.RemoteGrabDistance = 1.55f;
+            Assert.That(hand.TryGrabRemote(), Is.True);
+
+            Assert.That(hand.HeldObject, Is.SameAs(cup.Grab));
+            Assert.That(Vector3.Distance(cup.Grab.Body.position, hand.transform.position), Is.LessThan(.001f));
+            Assert.That(Quaternion.Angle(cup.Grab.Body.rotation, initialRotation), Is.LessThan(.01f));
+            Assert.That(cup.Mix.TotalMl, Is.EqualTo(80f));
+        }
+
+        [Test]
+        public void RemoteGripCannotReachThroughSolidCollider()
+        {
+            var hand = Create("Obstructed reach test hand").AddComponent<XRHand>();
+            hand.transform.position = new Vector3(45f, 8f, 40f);
+            var cup = CreateVessel();
+            cup.transform.position = hand.transform.position + Vector3.forward * 1.1f;
+            cup.gameObject.AddComponent<BoxCollider>().size = Vector3.one * .12f;
+            cup.Grab.AllowRemoteGrab = true;
+            var divider = Create("Bar divider").AddComponent<BoxCollider>();
+            divider.transform.position = hand.transform.position + Vector3.forward * .6f;
+            divider.size = new Vector3(.4f, .4f, .06f);
+            Physics.SyncTransforms();
+
+            Assert.That(hand.TryGrabRemote(), Is.False);
+            Assert.That(cup.Grab.IsHeld, Is.False);
+        }
+
+        [Test]
+        public void PausingReturnsHeldDrinkHomeAndRequiresFreshGrip()
+        {
+            var hand = Create("Paused grip test hand").AddComponent<XRHand>();
+            var location = new Vector3(50f, 8f, 40f);
+            hand.SetSimulationPose(location, Quaternion.identity, true, false);
+            var cup = CreateVessel();
+            cup.transform.position = location + Vector3.forward * .06f;
+            cup.gameObject.AddComponent<BoxCollider>().size = Vector3.one * .1f;
+            cup.Grab.CaptureHome();
+            cup.Mix.AddLiquid("gin", 80f);
+            Physics.SyncTransforms();
+            Assert.That(hand.TryGrab(cup.Grab), Is.True);
+            cup.Grab.Body.position = location + Vector3.forward * .6f;
+
+            const BindingFlags callbacks = BindingFlags.Instance | BindingFlags.NonPublic;
+            var pause = typeof(XRHand).GetMethod("OnApplicationPause", callbacks);
+            var update = typeof(XRHand).GetMethod("Update", callbacks);
+            pause.Invoke(hand, new object[] { true });
+
+            Assert.That(hand.HeldObject, Is.Null);
+            Assert.That(cup.Grab.IsHeld, Is.False);
+            Assert.That(Vector3.Distance(cup.Grab.Body.position, location + Vector3.forward * .06f), Is.LessThan(.001f));
+            Assert.That(cup.Mix.TotalMl, Is.EqualTo(80f));
+
+            pause.Invoke(hand, new object[] { false });
+            Physics.SyncTransforms();
+            update.Invoke(hand, null);
+            Assert.That(hand.HeldObject, Is.Null);
+
+            hand.SetSimulationPose(location, Quaternion.identity, false, false);
+            update.Invoke(hand, null);
+            hand.SetSimulationPose(location, Quaternion.identity, true, false);
+            update.Invoke(hand, null);
+            Assert.That(hand.HeldObject, Is.SameAs(cup.Grab));
         }
 
         [Test]

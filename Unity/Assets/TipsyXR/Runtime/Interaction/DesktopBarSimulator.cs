@@ -27,7 +27,7 @@ namespace TipsyXR.Interaction
 
         void Update()
         {
-            bool xrActive = XRSettings.isDeviceActive
+            bool xrActive = Application.isMobilePlatform || XRSettings.isDeviceActive
                 || InputDevices.GetDeviceAtXRNode(XRNode.Head).isValid;
             bool active = EnabledWithoutHeadset && !xrActive && View && RightHand;
             if (!active)

@@ -10,7 +10,8 @@ namespace TipsyXR
         static readonly string[] TrackLabels = { "PIANO SOLO 1", "PIANO SAXOPHONE", "SHOP THEME" };
         BarAudio audio;
         GameObject audioCard;
-        WorldButton musicVolumeButton, effectsVolumeButton, musicTrackButton;
+        TextMesh musicLevel, effectsLevel;
+        WorldButton musicTrackButton;
         int selectedTrack;
 
         void BuildAudioSettings(Transform root)
@@ -21,20 +22,12 @@ namespace TipsyXR
             var paper = Child("Audio settings", root);
             paper.localPosition = new Vector3(-.52f, 1.59f, 1.02f);
             paper.localRotation = Quaternion.Euler(0, 13f, 0);
-            Card(paper, "Audio paper", new Vector2(.49f, .37f), cream);
-            Text("Audio title", paper, new Vector3(0, .138f, -.019f), "AUDIO", .048f, Ink);
-            musicTrackButton = Button(paper, "", new Vector3(0, .069f, -.021f), NextSoundtrack, .39f, .055f);
-            musicVolumeButton = Button(paper, "", new Vector3(0, .004f, -.021f), () =>
-            {
-                audio.MusicVolume = NextVolume(audio.MusicVolume);
-                RefreshAudioSettings();
-            }, .39f, .055f);
-            effectsVolumeButton = Button(paper, "", new Vector3(0, -.061f, -.021f), () =>
-            {
-                audio.EffectsVolume = NextVolume(audio.EffectsVolume);
-                RefreshAudioSettings();
-            }, .39f, .055f);
-            Button(paper, "CLOSE", new Vector3(0, -.132f, -.021f), ToggleAudioSettings, .19f, .054f);
+            Card(paper, "Audio paper", new Vector2(.51f, .42f), cream);
+            Text("Audio title", paper, new Vector3(0, .164f, -.019f), "AUDIO", .048f, Ink);
+            musicTrackButton = Button(paper, "", new Vector3(0, .098f, -.021f), NextSoundtrack, .39f, .055f);
+            musicLevel = AddVolumeRow(paper, "Music", .023f, step => audio.MusicVolume = AdjustVolume(audio.MusicVolume, step));
+            effectsLevel = AddVolumeRow(paper, "Effects", -.052f, step => audio.EffectsVolume = AdjustVolume(audio.EffectsVolume, step));
+            Button(paper, "CLOSE", new Vector3(0, -.147f, -.021f), ToggleAudioSettings, .19f, .054f);
             audioCard = paper.gameObject;
             RefreshAudioSettings();
             audioCard.SetActive(false);
@@ -65,11 +58,29 @@ namespace TipsyXR
 
         void RefreshAudioSettings()
         {
-            musicTrackButton.SetLabel(TrackLabels[selectedTrack]);
-            musicVolumeButton.SetLabel($"MUSIC  {Mathf.RoundToInt(audio.MusicVolume * 100f)}%");
-            effectsVolumeButton.SetLabel($"SFX  {Mathf.RoundToInt(audio.EffectsVolume * 100f)}%");
+            musicTrackButton.SetLabel(TrackLabels[selectedTrack] + "  >");
+            musicLevel.text = $"MUSIC  {Mathf.RoundToInt(audio.MusicVolume * 100f)}%";
+            effectsLevel.text = $"SFX  {Mathf.RoundToInt(audio.EffectsVolume * 100f)}%";
         }
 
-        static float NextVolume(float value) => ((Mathf.RoundToInt(value * 4f) + 1) % 5) * .25f;
+        TextMesh AddVolumeRow(Transform sheet, string name, float y, System.Action<int> change)
+        {
+            var row = Child(name + " volume", sheet);
+            row.localPosition = new Vector3(0, y, 0);
+            var value = Text(name + " level", row, new Vector3(0, 0, -.018f), "", .042f, Ink);
+            Button(row, "-", new Vector3(-.153f, 0, -.020f), () =>
+            {
+                change(-1);
+                RefreshAudioSettings();
+            }, .069f, .057f);
+            Button(row, "+", new Vector3(.153f, 0, -.020f), () =>
+            {
+                change(1);
+                RefreshAudioSettings();
+            }, .069f, .057f);
+            return value;
+        }
+
+        static float AdjustVolume(float value, int steps) => Mathf.Clamp01((Mathf.RoundToInt(value * 4f) + steps) * .25f);
     }
 }

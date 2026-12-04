@@ -46,11 +46,15 @@ namespace TipsyXR.Tests
         {
             PlayerPrefs.SetInt(PreferenceKey, 1);
             var manager = camera.gameObject.AddComponent<ARCameraManager>();
+            var sessionObject = Child("AR session");
+            sessionObject.SetActive(false);
+            var session = sessionObject.AddComponent<ARSession>();
             modes.Configure(camera, manager, shell, bar);
 
             Assert.That(modes.PreferredMode, Is.EqualTo(ExperienceMode.Passthrough));
             Assert.That(modes.CurrentMode, Is.EqualTo(ExperienceMode.Immersive));
             Assert.That(manager.enabled, Is.False);
+            Assert.That(session.enabled, Is.False);
             Assert.That(shell.activeSelf, Is.True);
             Assert.That(camera.backgroundColor.a, Is.EqualTo(1f));
             Assert.That(camera.clearFlags, Is.EqualTo(CameraClearFlags.Skybox));
