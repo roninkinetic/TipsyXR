@@ -129,10 +129,7 @@ namespace TipsyXR.Editor
             Enable<HandTracking>(settings);
             Enable<MetaHandTrackingAim>(settings);
             Enable<HandInteractionProfile>(settings);
-            Enable<OpenXRCompositionLayersFeature>(settings);
-            Enable<ARSessionFeature>(settings);
-            Enable<ARCameraFeature>(settings);
-            settings.GetFeature<ARCameraFeature>().cameraImageSupportEnabled = false;
+            EnablePassthrough(settings);
             if (group == BuildTargetGroup.Android)
             {
                 Enable<MetaQuestFeature>(settings);
@@ -151,6 +148,14 @@ namespace TipsyXR.Editor
             if (!feature) throw new InvalidOperationException("Missing OpenXR feature " + typeof(T).Name);
             feature.enabled = true;
             EditorUtility.SetDirty(feature);
+        }
+
+        static void EnablePassthrough(OpenXRSettings settings)
+        {
+            Enable<OpenXRCompositionLayersFeature>(settings);
+            Enable<ARSessionFeature>(settings);
+            Enable<ARCameraFeature>(settings);
+            settings.GetFeature<ARCameraFeature>().cameraImageSupportEnabled = false;
         }
 
         static void ConfigureArt()
@@ -220,6 +225,11 @@ namespace TipsyXR.Editor
             EnsureShaders();
             AssetDatabase.SaveAssets();
             AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
+            FeatureHelpers.RefreshFeatures(BuildTargetGroup.Android);
+            var settings = OpenXRSettings.GetSettingsForBuildTargetGroup(BuildTargetGroup.Android);
+            if (!settings) throw new BuildFailedException("Run TipsyXR > Configure Quest project to create Android OpenXR settings.");
+            EnablePassthrough(settings);
+            AssetDatabase.SaveAssets();
             Directory.CreateDirectory("Builds");
             var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions
             {
@@ -229,6 +239,23 @@ namespace TipsyXR.Editor
             if (report.summary.result != BuildResult.Succeeded)
                 throw new BuildFailedException("TipsyXR Android build failed: " + report.summary.result);
             Debug.Log("TipsyXR: APK built: " + Path.GetFullPath("Builds/TipsyXR-Quest.apk"));
+        }
+    }
+
+    sealed class QuestPassthroughBuildCheck : IPreprocessBuildWithReport
+    {
+        public int callbackOrder => 0;
+
+        public void OnPreprocessBuild(BuildReport report)
+        {
+            if (report.summary.platform != BuildTarget.Android) return;
+
+            FeatureHelpers.RefreshFeatures(BuildTargetGroup.Android);
+            var settings = OpenXRSettings.GetSettingsForBuildTargetGroup(BuildTargetGroup.Android);
+            if (!settings || settings.GetFeature<OpenXRCompositionLayersFeature>() is not { enabled: true } ||
+                settings.GetFeature<ARSessionFeature>() is not { enabled: true } ||
+                settings.GetFeature<ARCameraFeature>() is not { enabled: true })
+                throw new BuildFailedException("Android OpenXR must enable Composition Layers Support, Meta Quest Session, and Meta Quest Camera. Run TipsyXR > Configure Quest project.");
         }
     }
 
