@@ -1,0 +1,98 @@
+using TipsyXR.Domain;
+using TipsyXR.Interaction;
+using UnityEngine;
+
+namespace TipsyXR.Gameplay
+{
+    [RequireComponent(typeof(Grabbable))]
+    public sealed class DrinkVessel : MonoBehaviour
+    {
+        public float CapacityMl = 250f;
+        public string GlassType = "shot";
+        public Transform Mouth;
+        public float MouthRadius = .065f;
+        public Transform FillVisual;
+        public Color LiquidColor = new Color(.7f, .85f, .35f);
+        public DrinkMix Mix { get; private set; }
+        public Grabbable Grab { get; private set; }
+
+        Vector3 fillScale, fillPosition;
+        Renderer fillRenderer;
+        bool visualCaptured;
+        MaterialPropertyBlock fillProperties;
+
+        void Awake()
+        {
+            Grab = GetComponent<Grabbable>();
+            Mix = new DrinkMix(CapacityMl) { GlassType = GlassType };
+            if (fillProperties == null) fillProperties = new MaterialPropertyBlock();
+        }
+
+        public void Initialize(float capacityMl, string glassType, Transform fillVisual = null, Transform mouth = null)
+        {
+            Grab = GetComponent<Grabbable>();
+            CapacityMl = Mathf.Max(1f, capacityMl);
+            GlassType = glassType;
+            Mix = new DrinkMix(CapacityMl) { GlassType = glassType };
+            if (fillVisual) FillVisual = fillVisual;
+            if (mouth) Mouth = mouth;
+            visualCaptured = false;
+            UpdateVisual();
+        }
+
+        public float ReceivePour(string ingredient, float amountMl, Vector3 spoutPosition, Vector3 impactPosition)
+        {
+            var rim = Mouth ? Mouth.position : transform.position + transform.up * .15f;
+            if (Vector3.Dot(transform.up, Vector3.up) < .6f) return 0f;
+            if (spoutPosition.y < rim.y - .02f) return 0f;
+            if (Vector3.ProjectOnPlane(impactPosition - rim, Vector3.up).sqrMagnitude > MouthRadius * MouthRadius)
+                return 0f;
+            return Mix.AddLiquid(ingredient, amountMl);
+        }
+
+        public void ClearDrink() { Mix.Clear(); UpdateVisual(); }
+
+        void LateUpdate() { UpdateVisual(); }
+
+        void UpdateVisual()
+        {
+            if (!FillVisual || Mix == null) return;
+            if (!visualCaptured)
+            {
+                fillScale = FillVisual.localScale;
+                fillPosition = FillVisual.localPosition;
+                fillRenderer = FillVisual.GetComponent<Renderer>();
+                visualCaptured = true;
+            }
+            float fraction = Mathf.Clamp01(Mix.TotalMl / Mix.CapacityMl);
+            FillVisual.gameObject.SetActive(fraction > .001f);
+            FillVisual.localScale = new Vector3(fillScale.x, Mathf.Max(.001f, fillScale.y * fraction), fillScale.z);
+            FillVisual.localPosition = fillPosition - Vector3.up * fillScale.y * (1f - fraction);
+            if (!fillRenderer || fraction == 0f) return;
+            if (fillProperties == null) fillProperties = new MaterialPropertyBlock();
+            var color = Color.clear;
+            foreach (var ingredient in Mix.Ingredients)
+                color += IngredientColor(ingredient.Key) * (ingredient.Value / Mix.TotalMl);
+            color.a = 1f;
+            fillProperties.SetColor("_BaseColor", color);
+            fillProperties.SetColor("_Color", color);
+            fillRenderer.SetPropertyBlock(fillProperties);
+        }
+
+        public static Color IngredientColor(string ingredient)
+        {
+            switch (ingredient)
+            {
+                case "gin": return new Color(.3f, .9f, .45f);
+                case "rum": return new Color(.5f, .18f, .07f);
+                case "whiskey": return new Color(.9f, .5f, .08f);
+                case "vodka": return new Color(.6f, .8f, 1f);
+                case "tequila": return new Color(.95f, .8f, .2f);
+                case "blood": return new Color(.65f, .03f, .07f);
+                case "beer": return new Color(1f, .6f, .1f);
+                case "spirit": return new Color(.65f, .4f, .95f);
+                default: return new Color(.7f, .85f, .9f);
+            }
+        }
+    }
+}

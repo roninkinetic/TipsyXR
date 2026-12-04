@@ -1,0 +1,224 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using UnityEditor;
+using UnityEditor.Build;
+using UnityEditor.Build.Reporting;
+using UnityEditor.SceneManagement;
+using UnityEditor.XR.Management;
+using UnityEditor.XR.Management.Metadata;
+using UnityEditor.XR.OpenXR.Features;
+using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
+using UnityEngine.XR.Management;
+using UnityEngine.XR.OpenXR;
+using UnityEngine.XR.OpenXR.Features.Interactions;
+using UnityEngine.XR.OpenXR.Features.Meta;
+using UnityEngine.XR.OpenXR.Features.MetaQuestSupport;
+
+namespace TipsyXR.Editor
+{
+    public static class ProjectSetup
+    {
+        public const string ScenePath = "Assets/TipsyXR/Scenes/TipsyXR.unity";
+        const string SettingsPath = "Assets/TipsyXR/Settings";
+
+        [MenuItem("TipsyXR/Configure Quest project")]
+        public static void Configure()
+        {
+            Directory.CreateDirectory(SettingsPath);
+            Directory.CreateDirectory("Assets/TipsyXR/Scenes");
+            AssetDatabase.Refresh();
+            PlayerSettings.companyName = "RKE";
+            PlayerSettings.productName = "TipsyXR";
+            PlayerSettings.bundleVersion = "0.1.0";
+            PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.Android, "world.rke.tipsyxr");
+            PlayerSettings.Android.bundleVersionCode = 1;
+            PlayerSettings.Android.minSdkVersion = AndroidSdkVersions.AndroidApiLevel32;
+            PlayerSettings.Android.targetSdkVersion = AndroidSdkVersions.AndroidApiLevelAuto;
+            PlayerSettings.SetScriptingBackend(NamedBuildTarget.Android, ScriptingImplementation.IL2CPP);
+            PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARM64;
+            PlayerSettings.SetUseDefaultGraphicsAPIs(BuildTarget.Android, false);
+            PlayerSettings.SetGraphicsAPIs(BuildTarget.Android, new[] { GraphicsDeviceType.Vulkan });
+            PlayerSettings.colorSpace = ColorSpace.Linear;
+            PlayerSettings.runInBackground = false;
+            PlayerSettings.defaultInterfaceOrientation = UIOrientation.LandscapeLeft;
+            PlayerSettings.defaultScreenWidth = 1440;
+            PlayerSettings.defaultScreenHeight = 900;
+            // OpenXR uses Input System; desktop preview additionally uses legacy mouse/keys.
+            var playerSettings = new SerializedObject(AssetDatabase.LoadAllAssetsAtPath("ProjectSettings/ProjectSettings.asset")[0]);
+            playerSettings.FindProperty("activeInputHandler").intValue = 2;
+            playerSettings.ApplyModifiedPropertiesWithoutUndo();
+            ConfigureRendering();
+            ConfigureXR(BuildTargetGroup.Android, true);
+            ConfigureXR(BuildTargetGroup.Standalone, false);
+            ConfigureArt();
+            EnsureShaders();
+            if (!File.Exists(ScenePath))
+            {
+                var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+                new GameObject("TipsyXR").AddComponent<BarBootstrap>();
+                EditorSceneManager.SaveScene(scene, ScenePath);
+            }
+            EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(ScenePath, true) };
+            AssetDatabase.SaveAssets();
+            Debug.Log("TipsyXR: configured Android ARM64, Vulkan, OpenXR, passthrough and URP. Original Godot files unchanged.");
+        }
+
+        static void ConfigureRendering()
+        {
+            var pipeline = AssetDatabase.LoadAssetAtPath<UniversalRenderPipelineAsset>(SettingsPath + "/QuestURP.asset");
+            if (!pipeline)
+            {
+                var renderer = ScriptableObject.CreateInstance<UniversalRendererData>();
+                renderer.name = "Quest forward renderer";
+                AssetDatabase.CreateAsset(renderer, SettingsPath + "/QuestRenderer.asset");
+                pipeline = UniversalRenderPipelineAsset.Create(renderer);
+                AssetDatabase.CreateAsset(pipeline, SettingsPath + "/QuestURP.asset");
+            }
+            pipeline.supportsHDR = false;
+            pipeline.supportsCameraDepthTexture = false;
+            pipeline.supportsCameraOpaqueTexture = false;
+            pipeline.msaaSampleCount = 4;
+            pipeline.renderScale = 1f;
+            pipeline.shadowDistance = 0;
+            var serialized = new SerializedObject(pipeline);
+            serialized.FindProperty("m_AllowPostProcessAlphaOutput").boolValue = true;
+            serialized.FindProperty("m_SupportsTerrainHoles").boolValue = false;
+            serialized.ApplyModifiedPropertiesWithoutUndo();
+            GraphicsSettings.defaultRenderPipeline = pipeline;
+            for (int i = 0; i < QualitySettings.names.Length; i++)
+            {
+                QualitySettings.SetQualityLevel(i, false);
+                QualitySettings.renderPipeline = pipeline;
+            }
+            QualitySettings.SetQualityLevel(2, false);
+            EditorUtility.SetDirty(pipeline);
+        }
+
+        static void ConfigureXR(BuildTargetGroup group, bool automatic)
+        {
+            // XR Management's public container API keeps these assets portable.
+            var containers = AssetDatabase.FindAssets("t:XRGeneralSettingsPerBuildTarget");
+            var container = containers.Length > 0
+                ? AssetDatabase.LoadAssetAtPath<XRGeneralSettingsPerBuildTarget>(AssetDatabase.GUIDToAssetPath(containers[0]))
+                : ScriptableObject.CreateInstance<XRGeneralSettingsPerBuildTarget>();
+            if (containers.Length == 0) AssetDatabase.CreateAsset(container, SettingsPath + "/XRGeneralSettings.asset");
+            EditorBuildSettings.AddConfigObject(XRGeneralSettings.k_SettingsKey, container, true);
+            if (!container.HasSettingsForBuildTarget(group)) container.CreateDefaultSettingsForBuildTarget(group);
+            if (!container.HasManagerSettingsForBuildTarget(group)) container.CreateDefaultManagerSettingsForBuildTarget(group);
+            var general = container.SettingsForBuildTarget(group);
+            general.InitManagerOnStart = automatic;
+            general.Manager.automaticLoading = true;
+            general.Manager.automaticRunning = true;
+            if (!XRPackageMetadataStore.AssignLoader(general.Manager, "UnityEngine.XR.OpenXR.OpenXRLoader", group))
+                throw new InvalidOperationException("Could not assign OpenXR loader for " + group);
+
+            // The pinned OpenXR package keeps its settings container internal.
+            // Invoke its own creator rather than hand-authoring serialized feature assets.
+            var packageType = typeof(FeatureHelpers).Assembly.GetType("UnityEditor.XR.OpenXR.OpenXRPackageSettings", true);
+            packageType.GetMethod("GetOrCreateInstance", BindingFlags.Public | BindingFlags.Static).Invoke(null, null);
+            FeatureHelpers.RefreshFeatures(group);
+            var settings = OpenXRSettings.GetSettingsForBuildTargetGroup(group);
+            if (!settings) throw new InvalidOperationException("OpenXR settings were not created for " + group);
+            foreach (var feature in settings.GetFeatures()) feature.enabled = false;
+            Enable<OculusTouchControllerProfile>(settings);
+            Enable<ARSessionFeature>(settings);
+            Enable<ARCameraFeature>(settings);
+            settings.GetFeature<ARCameraFeature>().cameraImageSupportEnabled = false;
+            if (group == BuildTargetGroup.Android) Enable<MetaQuestFeature>(settings);
+            settings.renderMode = OpenXRSettings.RenderMode.SinglePassInstanced;
+            settings.depthSubmissionMode = OpenXRSettings.DepthSubmissionMode.None;
+            EditorUtility.SetDirty(settings);
+            EditorUtility.SetDirty(container);
+            EditorUtility.SetDirty(general);
+            EditorUtility.SetDirty(general.Manager);
+        }
+
+        static void Enable<T>(OpenXRSettings settings) where T : UnityEngine.XR.OpenXR.Features.OpenXRFeature
+        {
+            var feature = settings.GetFeature<T>();
+            if (!feature) throw new InvalidOperationException("Missing OpenXR feature " + typeof(T).Name);
+            feature.enabled = true;
+            EditorUtility.SetDirty(feature);
+        }
+
+        static void ConfigureArt()
+        {
+            foreach (var guid in AssetDatabase.FindAssets("t:Texture2D", new[] { "Assets/TipsyXR/Resources/Upstream" }))
+            {
+                var path = AssetDatabase.GUIDToAssetPath(guid);
+                var importer = (TextureImporter)AssetImporter.GetAtPath(path);
+                importer.maxTextureSize = 1024;
+                importer.textureCompression = TextureImporterCompression.Compressed;
+                if (path.EndsWith("Scott.png") || path.EndsWith("Logo.png"))
+                {
+                    importer.filterMode = FilterMode.Point;
+                    importer.alphaIsTransparency = true;
+                }
+                importer.SaveAndReimport();
+            }
+        }
+
+        static void EnsureShaders()
+        {
+            var graphics = new SerializedObject(AssetDatabase.LoadAllAssetsAtPath("ProjectSettings/GraphicsSettings.asset")[0]);
+            var shaders = graphics.FindProperty("m_AlwaysIncludedShaders");
+            // Internal GUI/Text Shader has DontSaveInBuild; forcing it into the
+            // player causes serialization of unity default resources to fail.
+            for (int i = shaders.arraySize - 1; i >= 0; i--)
+            {
+                var shader = shaders.GetArrayElementAtIndex(i).objectReferenceValue as Shader;
+                if (!shader || shader.name != "GUI/Text Shader") continue;
+                shaders.GetArrayElementAtIndex(i).objectReferenceValue = null;
+                shaders.DeleteArrayElementAtIndex(i);
+            }
+            foreach (var name in new[] { "TipsyXR/StationColor", "TipsyXR/WorldText", "Universal Render Pipeline/Lit", "Universal Render Pipeline/Unlit", "Universal Render Pipeline/2D/Sprite-Unlit-Default" })
+            {
+                var shader = Shader.Find(name);
+                if (!shader) throw new InvalidOperationException("Required runtime shader missing: " + name);
+                bool exists = false;
+                for (int i = 0; i < shaders.arraySize; i++) exists |= shaders.GetArrayElementAtIndex(i).objectReferenceValue == shader;
+                if (exists) continue;
+                int index = shaders.arraySize++;
+                shaders.GetArrayElementAtIndex(index).objectReferenceValue = shader;
+            }
+            graphics.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        [MenuItem("TipsyXR/Enable Quest Link preview")]
+        public static void EnableLink()
+        {
+            XRGeneralSettingsPerBuildTarget.XRGeneralSettingsForBuildTarget(BuildTargetGroup.Standalone).InitManagerOnStart = true;
+            AssetDatabase.SaveAssets();
+        }
+
+        [MenuItem("TipsyXR/Enable desktop preview")]
+        public static void DisableLink()
+        {
+            XRGeneralSettingsPerBuildTarget.XRGeneralSettingsForBuildTarget(BuildTargetGroup.Standalone).InitManagerOnStart = false;
+            AssetDatabase.SaveAssets();
+        }
+
+        [MenuItem("TipsyXR/Build Quest APK")]
+        public static void BuildQuest()
+        {
+            if (!File.Exists(ScenePath) || !GraphicsSettings.defaultRenderPipeline)
+                throw new BuildFailedException("Run TipsyXR > Configure Quest project before building.");
+            EnsureShaders();
+            AssetDatabase.SaveAssets();
+            AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
+            Directory.CreateDirectory("Builds");
+            var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions
+            {
+                scenes = new[] { ScenePath }, target = BuildTarget.Android,
+                locationPathName = "Builds/TipsyXR-Quest.apk", options = BuildOptions.Development
+            });
+            if (report.summary.result != BuildResult.Succeeded)
+                throw new BuildFailedException("TipsyXR Android build failed: " + report.summary.result);
+            Debug.Log("TipsyXR: APK built: " + Path.GetFullPath("Builds/TipsyXR-Quest.apk"));
+        }
+    }
+}

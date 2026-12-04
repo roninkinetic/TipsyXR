@@ -1,0 +1,7 @@
+{
+  "name": "TipsyXR.EditModeTests",
+  "rootNamespace": "TipsyXR.Tests",
+  "references": ["TipsyXR.Runtime", "Unity.XR.ARFoundation", "Unity.XR.ARSubsystems"],
+  "includePlatforms": ["Editor"],
+  "optionalUnityReferences": ["TestAssemblies"]
+}

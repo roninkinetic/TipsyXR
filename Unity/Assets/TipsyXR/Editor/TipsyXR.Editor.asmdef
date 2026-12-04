@@ -1,0 +1,7 @@
+{
+  "name": "TipsyXR.Editor",
+  "rootNamespace": "TipsyXR.Editor",
+  "references": ["TipsyXR.Runtime", "Unity.XR.Management", "Unity.XR.Management.Editor", "Unity.XR.OpenXR", "Unity.XR.OpenXR.Editor", "Unity.XR.OpenXR.Features.MetaQuestSupport", "Unity.XR.MetaOpenXR", "Unity.XR.CoreUtils", "Unity.RenderPipelines.Universal.Runtime", "Unity.RenderPipelines.Core.Runtime"],
+  "includePlatforms": ["Editor"],
+  "autoReferenced": true
+}

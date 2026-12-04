@@ -1,0 +1,241 @@
+using System;
+using System.Collections;
+using UnityEngine;
+using UnityEngine.XR;
+using UnityEngine.XR.ARFoundation;
+using UnityEngine.XR.OpenXR;
+using UnityEngine.XR.OpenXR.Features.Meta;
+
+namespace TipsyXR.XR
+{
+    public enum ExperienceMode
+    {
+        Immersive,
+        Passthrough
+    }
+
+    /// <summary>
+    /// Switches the environment around the same running bar session. The bar and rig
+    /// must live outside immersiveWorld so changing mode never resets game state.
+    /// </summary>
+    public sealed class ExperienceModeController : MonoBehaviour
+    {
+        private const string PreferenceKey = "TipsyXR.ExperienceMode";
+        private const float PassthroughStartupTimeout = 5f;
+
+        [Min(0f)] public float PlacementDistance;
+        [SerializeField] private float minimumHeightOffset = -0.4f;
+        [SerializeField] private float maximumHeightOffset = 0.4f;
+
+        private Camera headCamera;
+        private ARCameraManager cameraManager;
+        private ARSession arSession;
+        private GameObject immersiveWorld;
+        private Transform sharedBarRoot;
+        private Color immersiveBackground;
+        private CameraClearFlags immersiveClearFlags;
+        private Coroutine pendingPassthrough;
+        private bool configured;
+        private float floorY;
+        private float heightOffset;
+
+        public ExperienceMode CurrentMode { get; private set; } = ExperienceMode.Immersive;
+        public ExperienceMode PreferredMode => PlayerPrefs.GetInt(PreferenceKey, 0) == 1
+            ? ExperienceMode.Passthrough : ExperienceMode.Immersive;
+        public string StatusMessage { get; private set; } = "Choose Immersive VR or Mixed Reality.";
+        public bool IsSwitching => pendingPassthrough != null;
+        public float BarHeightOffset => heightOffset;
+        public event Action<ExperienceMode> ModeChanged;
+        public event Action<string> StatusChanged;
+
+        public void Configure(Camera camera, ARCameraManager manager, GameObject roomShell, Transform barRoot)
+        {
+            CancelPendingSwitch();
+            headCamera = camera;
+            cameraManager = manager;
+            arSession = camera != null ? camera.transform.root.GetComponentInChildren<ARSession>(true) : null;
+            immersiveWorld = roomShell;
+            sharedBarRoot = barRoot;
+
+            configured = headCamera != null && sharedBarRoot != null;
+            if (!configured)
+            {
+                Report("Experience setup needs a head camera and bar root.");
+                return;
+            }
+
+            // Hiding a parent of either persistent object would hide gameplay or the headset.
+            if (immersiveWorld != null &&
+                (sharedBarRoot.IsChildOf(immersiveWorld.transform) ||
+                 headCamera.transform.IsChildOf(immersiveWorld.transform)))
+            {
+                configured = false;
+                Report("The bar and headset must be outside the immersive room shell.");
+                return;
+            }
+
+            immersiveClearFlags = headCamera.clearFlags == CameraClearFlags.Nothing ||
+                                  headCamera.clearFlags == CameraClearFlags.Depth
+                ? CameraClearFlags.SolidColor : headCamera.clearFlags;
+            immersiveBackground = headCamera.backgroundColor;
+            immersiveBackground.a = 1f;
+            floorY = sharedBarRoot.position.y;
+            heightOffset = 0f;
+            ApplyImmersive();
+            Report("Choose Immersive VR or Mixed Reality. Your last choice is remembered.");
+        }
+
+        public void SetMode(ExperienceMode mode)
+        {
+            if (!configured)
+            {
+                Report("Experience setup is not ready yet.");
+                return;
+            }
+
+            CancelPendingSwitch();
+            PlayerPrefs.SetInt(PreferenceKey, mode == ExperienceMode.Passthrough ? 1 : 0);
+            PlayerPrefs.Save();
+
+            if (mode == ExperienceMode.Immersive)
+            {
+                ApplyImmersive();
+                Report("Immersive VR active.");
+                return;
+            }
+
+            if (cameraManager == null)
+            {
+                Fallback("Mixed Reality needs the Meta passthrough camera provider. Immersive VR remains active.");
+                return;
+            }
+
+            // Meta supports passthrough over a correctly configured Quest Link too.
+            // A plain desktop preview cannot substitute for the physical headset camera.
+            if (!Application.isMobilePlatform && !XRSettings.isDeviceActive)
+            {
+                Fallback("Mixed Reality needs a connected Meta Quest with passthrough support. Desktop preview uses Immersive VR.");
+                return;
+            }
+
+            var settings = OpenXRSettings.Instance;
+            var feature = settings != null ? settings.GetFeature<ARCameraFeature>() : null;
+            var sessionFeature = settings != null ? settings.GetFeature<ARSessionFeature>() : null;
+            if (feature == null || !feature.enabled || sessionFeature == null || !sessionFeature.enabled)
+            {
+                Fallback("Enable Meta Quest: Session and Camera (Passthrough) in OpenXR settings to use Mixed Reality. Immersive VR remains active.");
+                return;
+            }
+
+            if (arSession == null)
+                arSession = headCamera.transform.root.GetComponentInChildren<ARSession>(true);
+            if (arSession == null || !arSession.gameObject.activeInHierarchy)
+            {
+                Fallback("Mixed Reality needs an active AR Session in the scene. Immersive VR remains active.");
+                return;
+            }
+
+            Report("Starting Mixed Reality...");
+            pendingPassthrough = StartCoroutine(StartPassthrough());
+        }
+
+        public void ToggleMode()
+        {
+            SetMode(IsSwitching || CurrentMode == ExperienceMode.Passthrough
+                ? ExperienceMode.Immersive : ExperienceMode.Passthrough);
+        }
+
+        private IEnumerator StartPassthrough()
+        {
+            // Yield once so pendingPassthrough is assigned even if the provider is already running.
+            // Quest Link can become active after scene startup, when bootstrap left AR disabled.
+            // Reuse that session; never create a second ARSession or reset its origin.
+            arSession.enabled = true;
+            cameraManager.enabled = true;
+            yield return null;
+            float deadline = Time.realtimeSinceStartup + PassthroughStartupTimeout;
+            while (Time.realtimeSinceStartup < deadline)
+            {
+                if (arSession != null && arSession.subsystem != null && arSession.subsystem.running &&
+                    cameraManager != null && cameraManager.subsystem is MetaOpenXRCameraSubsystem subsystem && subsystem.running)
+                {
+                    headCamera.clearFlags = CameraClearFlags.SolidColor;
+                    headCamera.backgroundColor = new Color(0f, 0f, 0f, 0f);
+                    if (immersiveWorld != null) immersiveWorld.SetActive(false);
+                    CurrentMode = ExperienceMode.Passthrough;
+                    pendingPassthrough = null;
+                    ModeChanged?.Invoke(CurrentMode);
+                    Report("Mixed Reality active. Recenter the bar to place it in front of you.");
+                    yield break;
+                }
+                yield return null;
+            }
+
+            pendingPassthrough = null;
+            Fallback("Passthrough did not start on this device. Immersive VR restored; check Quest connection and OpenXR configuration.");
+        }
+
+        private void ApplyImmersive()
+        {
+            if (cameraManager != null) cameraManager.enabled = false;
+            if (headCamera != null)
+            {
+                headCamera.clearFlags = immersiveClearFlags;
+                headCamera.backgroundColor = immersiveBackground;
+            }
+            if (immersiveWorld != null) immersiveWorld.SetActive(true);
+            CurrentMode = ExperienceMode.Immersive;
+            ModeChanged?.Invoke(CurrentMode);
+        }
+
+        private void Fallback(string message)
+        {
+            ApplyImmersive();
+            Report(message);
+        }
+
+        /// <summary>Moves content only. The tracked headset pose and XR origin are never recentered.</summary>
+        public void RecenterBar()
+        {
+            if (!configured) return;
+            Vector3 forward = Vector3.ProjectOnPlane(headCamera.transform.forward, Vector3.up);
+            if (forward.sqrMagnitude < 0.001f)
+                forward = Vector3.ProjectOnPlane(headCamera.transform.up, Vector3.up);
+            if (forward.sqrMagnitude < 0.001f) forward = Vector3.forward;
+            forward.Normalize();
+            Vector3 position = headCamera.transform.position + forward * Mathf.Max(0f, PlacementDistance);
+            position.y = floorY + heightOffset;
+            sharedBarRoot.SetPositionAndRotation(position, Quaternion.LookRotation(forward, Vector3.up));
+            Report("Bar placed in front of you. Height controls adjust your reach.");
+        }
+
+        public void AdjustBarHeight(float deltaMetres)
+        {
+            if (!configured || float.IsNaN(deltaMetres) || float.IsInfinity(deltaMetres)) return;
+            heightOffset = Mathf.Clamp(heightOffset + deltaMetres, minimumHeightOffset, maximumHeightOffset);
+            Vector3 position = sharedBarRoot.position;
+            position.y = floorY + heightOffset;
+            sharedBarRoot.position = position;
+            Report($"Bar height adjusted ({heightOffset:+0.00;-0.00;0.00} m).");
+        }
+
+        private void Report(string message)
+        {
+            StatusMessage = message;
+            StatusChanged?.Invoke(message);
+        }
+
+        private void CancelPendingSwitch()
+        {
+            if (pendingPassthrough == null) return;
+            StopCoroutine(pendingPassthrough);
+            pendingPassthrough = null;
+        }
+
+        private void OnDisable()
+        {
+            CancelPendingSwitch();
+            if (configured) ApplyImmersive();
+        }
+    }
+}

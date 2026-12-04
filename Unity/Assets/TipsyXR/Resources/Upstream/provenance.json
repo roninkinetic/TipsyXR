@@ -1,0 +1,10 @@
+{
+  "repository": "https://github.com/MHBoodram/GameDev",
+  "commit": "c2a7cf213cbc944cd9b19c0ea2f0d85ccf3927cc",
+  "sources": {
+    "Assets/3D/bar.glb": "b73a24827a6138115effbb698f8e45b9ba9c77ab29fe8976e842229543c4c3e6",
+    "Assets/NPC/Human/Scott.png": "3ce5c17ebcc1ce44ea4db5fd0c43e5e8555e154d3640b87a650bb81740fbcd27",
+    "Assets/UI/Logo.png": "466009431beafc6beffc8643b3b69ac505203d0c784b884101e5b357fff51cdb"
+  },
+  "conversion": "Static OBJ bake; base-color textures; no Godot shaders, scripts or lights"
+}
