@@ -7,6 +7,33 @@ namespace TipsyXR.Gameplay.Minigames
     {
         const float Epsilon = .0001f;
 
+        // Clip the swept blade path to the depth where the edge can touch the workpiece.
+        public static bool TryProjectBoardContact(Vector3 from, Vector3 to, float minimumHeight, float maximumHeight,
+            out Vector2 start, out Vector2 end)
+        {
+            start = end = default;
+            float lift = to.y - from.y;
+            if (Mathf.Abs(lift) < Epsilon)
+            {
+                if (from.y < minimumHeight || from.y > maximumHeight) return false;
+                start = new Vector2(from.x, from.z);
+                end = new Vector2(to.x, to.z);
+                return true;
+            }
+
+            float low = (minimumHeight - from.y) / lift;
+            float high = (maximumHeight - from.y) / lift;
+            float enter = Mathf.Max(0f, Mathf.Min(low, high));
+            float exit = Mathf.Min(1f, Mathf.Max(low, high));
+            if (enter > exit) return false;
+
+            Vector3 contactStart = Vector3.LerpUnclamped(from, to, enter);
+            Vector3 contactEnd = Vector3.LerpUnclamped(from, to, exit);
+            start = new Vector2(contactStart.x, contactStart.z);
+            end = new Vector2(contactEnd.x, contactEnd.z);
+            return true;
+        }
+
         public static float DistanceToSegment(Vector2 point, Vector2 start, Vector2 end)
         {
             Vector2 motion = end - start;

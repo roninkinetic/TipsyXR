@@ -115,9 +115,9 @@ namespace TipsyXR.Interaction
             return TryGrab(nearest);
         }
 
-        public bool TryGrab(Grabbable item)
+        public bool TryGrab(Grabbable item, bool alignToGrip = true)
         {
-            if (HeldObject || !item || !item.TryAcquire(this)) return false;
+            if (HeldObject || !item || !item.TryAcquire(this, alignToGrip)) return false;
             HeldObject = item;
             return true;
         }

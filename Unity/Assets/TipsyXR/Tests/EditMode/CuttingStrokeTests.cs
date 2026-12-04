@@ -7,6 +7,27 @@ namespace TipsyXR.Tests
 {
     public sealed class CuttingStrokeTests
     {
+        [TestCase(.075f)]
+        [TestCase(-.045f)]
+        public void AStrokeOutsideTheContactDepthCannotCut(float height)
+        {
+            Assert.That(CuttingStroke.TryProjectBoardContact(new Vector3(0, height, -.16f),
+                new Vector3(0, height, .16f), -.025f, .04f, out _, out _), Is.False);
+        }
+
+        [Test]
+        public void OnlyThePartOfAStrokeAfterTheBladeTouchesTheWorkpieceCounts()
+        {
+            const float top = .04f;
+            Vector3 above = new Vector3(.0f, .08f, -.16f);
+            Vector3 inFruit = new Vector3(.0f, .0f, .16f);
+            Assert.That(CuttingStroke.TryProjectBoardContact(above, inFruit, -.025f, top,
+                out Vector2 start, out Vector2 end), Is.True);
+            Assert.That(start.y, Is.Zero.Within(.001f));
+            Assert.That(end.y, Is.EqualTo(.16f).Within(.001f));
+            Assert.That(CuttingStroke.MatchesFruitGuide(start, end, Vector2.up, .09f, .03f), Is.False);
+        }
+
         [Test]
         public void LemonStrokeMustPassBothEndsOfTheSameGuide()
         {

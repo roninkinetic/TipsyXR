@@ -12,7 +12,8 @@ namespace TipsyXR
         TextMesh patronHeading, patronBody;
         WorldButton patronContinue, patronSkip;
 
-        static bool ControllerMode => Application.isMobilePlatform || XRSettings.isDeviceActive;
+        static bool ControllerMode => Application.isMobilePlatform || XRSettings.isDeviceActive
+            || InputDevices.GetDeviceAtXRNode(XRNode.Head).isValid;
 
         void BuildOnboarding(Transform root)
         {
@@ -61,7 +62,7 @@ namespace TipsyXR
             PixelArt(sheet, "Shaker legend", Art + "Garnishes/shaker", new Vector3(.105f, .105f, -.019f), .085f, .085f);
             Text("Shaken label", sheet, new Vector3(.250f, .113f, -.019f), "SHAKEN", .061f, Ink);
             Text("Shaken legend", sheet, new Vector3(.047f, .042f, -.017f),
-                "Pour the listed ratio.\nOpen SHAKE. Finish the\nmeter, then serve.\n\nGum\nGin + rum (1:1)", .041f, Ink, TextAnchor.UpperLeft);
+                "Pour the listed ratio.\nOpen SHAKE. Stay in\ngreen, then serve.\n\nGum\nGin + rum (1:1)", .041f, Ink, TextAnchor.UpperLeft);
 
             Text("Ticket note", sheet, new Vector3(0, -.155f, -.017f), "Check the ticket for ice, garnishes and target fill.", .038f, Ink);
             Button(sheet, "REPLAY PATRON", new Vector3(-.248f, -.229f, -.02f), ReplayPatron, .235f, .061f);

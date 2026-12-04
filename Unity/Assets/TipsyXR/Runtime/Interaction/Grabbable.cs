@@ -23,10 +23,12 @@ namespace TipsyXR.Interaction
 
         Vector3 homePosition, grabOffset;
         Quaternion homeRotation, grabRotation;
+        Vector3 gripPosition;
+        Quaternion gripRotation;
         Transform homeParent;
         bool previousKinematic, previousGravity;
         CollisionDetectionMode previousCollisionMode;
-        bool hasHome;
+        bool hasHome, hasGripPose;
 
         void Awake() { cachedBody = GetComponent<Rigidbody>(); }
         void Start() { if (!hasHome) CaptureHome(); }
@@ -39,12 +41,24 @@ namespace TipsyXR.Interaction
             hasHome = true;
         }
 
-        public bool TryAcquire(XRHand hand)
+        public void ConfigureGrip(Vector3 localPosition, Vector3 localForward)
+        {
+            gripPosition = localPosition;
+            gripRotation = Quaternion.Inverse(Quaternion.LookRotation(localForward, Vector3.up));
+            hasGripPose = true;
+        }
+
+        public bool TryAcquire(XRHand hand, bool alignToGrip = true)
         {
             if (!isActiveAndEnabled || hand == null || Owner != null) return false;
             Owner = hand;
             grabOffset = hand.transform.InverseTransformPoint(transform.position);
             grabRotation = Quaternion.Inverse(hand.transform.rotation) * transform.rotation;
+            if (hasGripPose && alignToGrip)
+            {
+                grabRotation = gripRotation;
+                grabOffset = -(grabRotation * Vector3.Scale(gripPosition, transform.lossyScale));
+            }
             previousKinematic = Body.isKinematic;
             previousGravity = Body.useGravity;
             previousCollisionMode = Body.collisionDetectionMode;
@@ -62,9 +76,15 @@ namespace TipsyXR.Interaction
         void FixedUpdate()
         {
             if (Owner == null) return;
-            Body.MovePosition(Owner.transform.TransformPoint(grabOffset));
-            Body.MoveRotation(Owner.transform.rotation * grabRotation);
+            Body.MovePosition(GetTrackedPoint(Vector3.zero));
+            Body.MoveRotation(GetTrackedRotation());
         }
+
+        public Quaternion GetTrackedRotation() => Owner ? Owner.transform.rotation * grabRotation : transform.rotation;
+
+        public Vector3 GetTrackedPoint(Vector3 localPoint) => Owner
+            ? Owner.transform.TransformPoint(grabOffset) + GetTrackedRotation() * Vector3.Scale(localPoint, transform.lossyScale)
+            : transform.TransformPoint(localPoint);
 
         public void Release(Vector3 velocity, Vector3 angularVelocity)
         {

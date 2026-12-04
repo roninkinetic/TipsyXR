@@ -14,9 +14,9 @@ The Unity bar includes all five minigames from the Godot project. Scott guides t
 
 | Minigame | Quest interaction and reward |
 | --- | --- |
-| Shake | Grip the shaker and move it back and forth. Keep the meter in its gold zone for three seconds to blend the drink. |
-| Lemon cutting | Guide the knife through the dotted line. Choose half or slice to prepare that garnish. |
-| Ice shaving | Cut away the green outer rim while preserving the red core. A clean finish adds an ice ball to the drink. |
+| Shake | Grip the 3D shaker and use short back-and-forth strokes. Build up the shaker icon, then keep it in the green zone until the gold progress bar fills. |
+| Lemon cutting | Grip the 3D knife, lower its tip to the lemon, and draw it through the dotted guide. Lift between cuts to prepare a half or slices. |
+| Ice shaving | Grip the 3D ice shaver and draw its edge along the green rim while preserving the red core. A clean shave adds an ice ball to the drink. |
 | Fishing | Grip the rod and pull its trigger when the needle reaches gold. Five successful reels attract a fish patron. |
 | Blood collection | Point at the original drop sprites and pull the trigger as each ring reaches its mark. Accurate hits replenish the blood bottle. |
 
@@ -45,7 +45,7 @@ Desktop preview starts without an XR loader. For a connected Quest Link headset,
 - Grip: hold a nearby bottle or glass independently in either hand.
 - Tilt a held bottle past its pouring threshold, above the glass mouth, to pour. Pouring outside the glass spills and depletes the bottle.
 - Trigger: activate a pointed-at world button.
-- Open **MINIGAMES > SHAKE** after adding two ingredients. Grip the shaker and use short alternating strokes to keep its level in the marked band.
+- Open **MINIGAMES > SHAKE** after adding two ingredients. Grip the shaker and adjust your rhythm so its icon stays in the green band for three seconds. The gold bar shows your progress.
 - Release the drink in the green **SERVE** zone to submit the order.
 - **PLACE BAR HERE**, **LOWER**, and **RAISE** adjust the virtual station without moving the tracked headset. Reset returns vessels to their positions relative to the adjusted station.
 

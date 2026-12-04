@@ -74,7 +74,7 @@ namespace TipsyXR.Interaction
                         objectRotation = item.transform.rotation;
                         tilt = 0f;
                         RightHand.SetSimulationPose(item.transform.position, objectRotation, true, false);
-                        RightHand.TryGrab(item);
+                        RightHand.TryGrab(item, alignToGrip: false);
                     }
                 }
             }

@@ -1,6 +1,7 @@
 using System;
 using TipsyXR.Gameplay.Minigames;
 using TipsyXR.Interaction;
+using TipsyXR.Presentation;
 using TipsyXR.UI;
 using UnityEngine;
 
@@ -18,7 +19,7 @@ namespace TipsyXR
         ShakerMinigame shaking;
         FishingMinigame fishing;
         BloodMinigame blood;
-        Grabbable knife, shaker, rod;
+        Grabbable knife, iceShaver, shaker, rod;
         SpriteRenderer fishPatron;
         bool activityRunning, showNextActivityLesson, cutRewardEarned, fishOrderWaiting;
         string cuttingMessage;
@@ -73,14 +74,22 @@ namespace TipsyXR
             surface.localPosition = new Vector3(-.29f, .923f, .68f);
             Shape("Cutting wood", PrimitiveType.Cube, surface, new Vector3(0, -.012f, 0),
                 new Vector3(.44f, .022f, .43f), wheat, false);
-            knife = MakeTool(station, "Knife", "Garnishes/knife", new Vector3(-.46f, 1.02f, .48f),
-                new Vector3(.28f, .068f, .063f), new Vector2(.28f, .25f));
-            var knifeArt = knife.transform.Find("Tool sprite");
-            if (knifeArt) knifeArt.localRotation = Quaternion.Euler(0, 0, 90f);
-            var tip = Child("Knife blade tip", knife.transform);
-            tip.localPosition = new Vector3(.123f, 0, 0);
+            knife = MakeTool(station, "Knife", new Vector3(-.46f, .932f, .475f),
+                new Vector3(.116f, .052f, .056f), StationToolArt.KnifeGrip);
+            knife.ConfigureGrip(StationToolArt.KnifeGrip, Vector3.right);
+            StationToolArt.CreateKnife(knife.transform);
+            var knifeTip = Child("Knife blade tip", knife.transform);
+            knifeTip.localPosition = StationToolArt.KnifeTip;
+
+            iceShaver = MakeTool(station, "Ice shaver", new Vector3(-.46f, .934f, .475f),
+                new Vector3(.106f, .057f, .060f), StationToolArt.ShaverGrip);
+            iceShaver.ConfigureGrip(StationToolArt.ShaverGrip, Vector3.right);
+            StationToolArt.CreateIceShaver(iceShaver.transform);
+            var shaverTip = Child("Ice shaver edge", iceShaver.transform);
+            shaverTip.localPosition = StationToolArt.ShaverTip;
+
             cutting = station.gameObject.AddComponent<CuttingStation>();
-            cutting.Configure(surface, knife, tip, HeadCamera, Unlit("Cutting guides", Color.white));
+            cutting.Configure(surface, knife, knifeTip, iceShaver, shaverTip, HeadCamera, Unlit("Cutting guides", Color.white));
             cutting.StatusChanged += message =>
             {
                 cuttingMessage = message;
@@ -100,19 +109,33 @@ namespace TipsyXR
         GameObject BuildShaker(Transform root)
         {
             var station = Child("Shaking station", root);
-            shaker = MakeTool(station, "Shaker", "Garnishes/shaker", new Vector3(-.29f, 1.045f, .57f),
-                new Vector3(.10f, .27f, .10f), new Vector2(.135f, .27f));
+            shaker = MakeTool(station, "Shaker", new Vector3(-.29f, 1.024f, .57f), new Vector3(.126f, .246f, .126f));
+            shaker.ConfigureGrip(StationToolArt.ShakerGrip, Vector3.forward);
+            StationToolArt.CreateShaker(shaker.transform);
             var panel = Child("Shaker meter", station);
-            panel.localPosition = new Vector3(.25f, 1.43f, 1.02f);
-            Card(panel, "Shaker meter paper", new Vector2(.48f, .27f), cream);
-            Text("Shaker meter label", panel, new Vector3(0, .090f, -.018f), "KEEP IN THE GOLD BAND", .038f, Ink);
-            Shape("Meter track", PrimitiveType.Cube, panel, new Vector3(0, .03f, -.014f), new Vector3(.32f, .037f, .002f), dark, false);
-            var meter = Shape("Shaker level", PrimitiveType.Cube, panel, new Vector3(0, .03f, -.016f), new Vector3(.001f, .024f, .002f), wheat, false).transform;
-            Shape("Gold target band", PrimitiveType.Cube, panel, new Vector3(0, .049f, -.022f), new Vector3(.064f, .008f, .003f), brass, false);
-            Shape("Gold target band bottom", PrimitiveType.Cube, panel, new Vector3(0, .010f, -.022f), new Vector3(.064f, .008f, .003f), brass, false);
-            var readout = Text("Shaker status", panel, new Vector3(0, -.051f, -.021f), "", .039f, Ink);
+            panel.localPosition = new Vector3(.25f, 1.47f, 1.02f);
+            const float trackHeight = .250f, trackCenter = .018f, trackBottom = trackCenter - trackHeight * .5f;
+            const float markerHeight = .048f, markerTravel = trackHeight - markerHeight;
+            const float paceX = -.031f, holdX = .056f;
+            var frame = Material("Shaker meter ink", new Color32(22, 14, 28, 255));
+            var track = Material("Shaker meter brown", new Color32(54, 34, 25, 255));
+            var goal = Material("Shaker meter green", new Color32(65, 139, 75, 255));
+            Shape("Meter frame", PrimitiveType.Cube, panel, Vector3.zero, new Vector3(.368f, .468f, .012f), frame, false);
+            Text("Meter title", panel, new Vector3(0, .193f, -.018f), "SHAKE IT!", .052f, Paper);
+            Text("Pace label", panel, new Vector3(paceX, .158f, -.018f), "PACE", .024f, Paper);
+            Text("Hold label", panel, new Vector3(holdX, .158f, -.018f), "HOLD", .024f, Paper);
+            Shape("Pace track", PrimitiveType.Cube, panel, new Vector3(paceX, trackCenter, -.010f), new Vector3(.100f, trackHeight, .002f), track, false);
+            Shape("Green target band", PrimitiveType.Cube, panel, new Vector3(paceX, trackCenter, -.014f),
+                new Vector3(.100f, markerTravel * (ShakerMinigame.GoalMax - ShakerMinigame.GoalMin), .002f), goal, false);
+            Shape("Hold track", PrimitiveType.Cube, panel, new Vector3(holdX, trackCenter, -.010f), new Vector3(.023f, trackHeight, .002f), track, false);
+            var marker = PixelArt(panel, "Original shaker meter marker", Art + "Garnishes/shaker",
+                new Vector3(paceX, trackBottom + markerHeight * .5f, -.020f), .072f, markerHeight);
+            var progress = Shape("Gold hold progress", PrimitiveType.Cube, panel, new Vector3(holdX, trackBottom, -.014f),
+                new Vector3(.023f, .001f, .002f), brass, false).transform;
+            var readout = Text("Shaker status", panel, new Vector3(0, -.164f, -.019f), "", .033f, Paper);
             shaking = station.gameObject.AddComponent<ShakerMinigame>();
-            shaking.Configure(shaker, Glass, readout, meter, won => FinishActivity(won, won ? "Shaken. Serve when ready." : "Try shaking again."));
+            shaking.Configure(shaker, Glass, readout, marker, progress, markerTravel, trackHeight,
+                won => FinishActivity(won, won ? "Shaken. Serve when ready." : "Try shaking again."));
             station.gameObject.SetActive(false);
             return station.gameObject;
         }
@@ -120,8 +143,8 @@ namespace TipsyXR
         GameObject BuildFishing(Transform root)
         {
             var station = Child("Fishing station", root);
-            rod = MakeTool(station, "Fishing rod", "Minigames/rod", new Vector3(-.267f, 1.13f, .60f),
-                new Vector3(.17f, .35f, .10f), new Vector2(.29f, .38f));
+            rod = MakeTool(station, "Fishing rod", new Vector3(-.267f, 1.13f, .60f), new Vector3(.17f, .35f, .10f));
+            PixelArt(rod.transform, "Tool sprite", Art + "Minigames/rod", Vector3.zero, .29f, .38f);
             var panel = Child("Fishing card", station);
             panel.localPosition = new Vector3(.27f, 1.48f, 1.08f);
             Card(panel, "Fishing paper", new Vector2(.46f, .50f), cream);
@@ -162,18 +185,18 @@ namespace TipsyXR
             return station.gameObject;
         }
 
-        Grabbable MakeTool(Transform station, string name, string path, Vector3 position, Vector3 bounds, Vector2 maximumArt)
+        Grabbable MakeTool(Transform station, string name, Vector3 position, Vector3 bounds, Vector3 colliderCenter = default)
         {
             var tool = Child(name, station);
             tool.localPosition = position;
             var collider = tool.gameObject.AddComponent<BoxCollider>();
             collider.size = bounds;
+            collider.center = colliderCenter;
             var grab = tool.gameObject.AddComponent<Grabbable>();
             grab.Body.isKinematic = true;
             grab.Body.useGravity = false;
             grab.CaptureHome();
             grab.Released += released => released.ResetHome();
-            PixelArt(tool, "Tool sprite", Art + path, Vector3.zero, maximumArt.x, maximumArt.y);
             return grab;
         }
 
@@ -279,10 +302,11 @@ namespace TipsyXR
                 default:
                     cutRewardEarned = false;
                     cutScene.SetActive(true);
-                    Physics.IgnoreCollision(knife.GetComponent<Collider>(), Glass.GetComponent<Collider>());
-                    knife.ResetHome();
-                    if (!cutting.Begin(activity == Activity.Ice ? CuttingTask.IceBall :
+                    var tool = activity == Activity.Ice ? iceShaver : knife;
+                    if (cutting.Begin(activity == Activity.Ice ? CuttingTask.IceBall :
                         activity == Activity.LemonHalf ? CuttingTask.LemonHalf : CuttingTask.LemonSlice))
+                        Physics.IgnoreCollision(tool.GetComponent<Collider>(), Glass.GetComponent<Collider>());
+                    else
                         FinishActivity(false, "The cutting board could not start.");
                     break;
             }
@@ -339,14 +363,14 @@ namespace TipsyXR
         static string ActivityInstructions(Activity activity) => activity switch
         {
             Activity.Shake => ControllerMode
-                ? "Pour two ingredients. Grip the shaker and move it back and forth. Keep the meter in the gold band for three seconds."
-                : "Pour two ingredients. Drag the shaker back and forth or alternate Q and E. Keep the meter in gold for three seconds.",
+                ? "Pour two ingredients. Grip the shaker and use short, even strokes. Keep the icon in green until the gold bar fills."
+                : "Pour two ingredients. Drag the shaker back and forth or alternate Q and E. Keep the icon in green until the gold bar fills.",
             Activity.LemonHalf or Activity.LemonSlice => ControllerMode
                 ? "Grip the knife and draw the blade through the lemon along the dotted guide. Lift between cuts."
                 : "Drag the knife through the lemon along the dotted guide. Release and grab again between cuts.",
             Activity.Ice => ControllerMode
-                ? "Grip the knife. Shave away the green outer rim and leave the red core intact. Lift between strokes."
-                : "Drag the knife across the green rim. Leave the red core intact and release between strokes.",
+                ? "Grip the ice shaver. Draw its edge along the green rim. Leave the red core intact and lift between strokes."
+                : "Drag the ice shaver across the green rim. Leave the red core intact and release between strokes.",
             Activity.Fishing => ControllerMode
                 ? "Grip the rod. Pull the trigger as the needle enters the gold zone. Land five reels to bring in a fish patron."
                 : "Press REEL when the needle enters the gold zone. While dragging the rod, Space also reels. Land five reels.",

@@ -12,29 +12,37 @@ namespace TipsyXR.Gameplay.Minigames
         public const float TimeLimit = 12f;
         const float PumpAmount = .12f;
         const float DrainPerSecond = .28f;
-        const float MinimumStroke = .05f;
+        const float StartLevel = .05f;
+        const float NeedleResponse = 18f;
 
         Grabbable tool;
         DrinkVessel cup;
         TextMesh readout;
-        Transform meter;
+        SpriteRenderer marker;
+        Transform progressFill;
         Action<bool> completed;
-        Vector3 strokeOrigin, lastDirection;
+        readonly ShakerStroke stroke = new ShakerStroke();
         XRHand previousHand;
-        bool keyboard;
+        bool keyboard, started;
         int lastKey;
-        float elapsed;
+        float elapsed, targetLevel, markerBottom, markerTravel, progressBottom, trackHeight;
 
         public bool IsRunning { get; private set; }
         public float Level { get; private set; }
         public float HeldInBand { get; private set; }
 
-        public void Configure(Grabbable shaker, DrinkVessel drink, TextMesh status, Transform fill, Action<bool> finish)
+        public void Configure(Grabbable shaker, DrinkVessel drink, TextMesh status, SpriteRenderer positionMarker,
+            Transform progress, float travel, float height, Action<bool> finish)
         {
             tool = shaker;
             cup = drink;
             readout = status;
-            meter = fill;
+            marker = positionMarker;
+            markerBottom = marker.transform.localPosition.y;
+            markerTravel = travel;
+            progressFill = progress;
+            progressBottom = progressFill.localPosition.y;
+            trackHeight = height;
             completed = finish;
         }
 
@@ -42,20 +50,20 @@ namespace TipsyXR.Gameplay.Minigames
         {
             keyboard = desktop;
             IsRunning = true;
-            Level = .05f;
+            started = false;
+            Level = targetLevel = StartLevel;
             HeldInBand = elapsed = 0f;
             lastKey = 0;
-            lastDirection = Vector3.zero;
             previousHand = null;
-            Draw(desktop ? "Drag the shaker or alternate Q / E" : "Grip the shaker to begin");
+            Draw(WaitingHint(false));
         }
 
-        void Update()
+        void LateUpdate()
         {
             if (!IsRunning) return;
             if (cup.Mix.Ingredients.Count < 2) { Finish(false); return; }
-            SampleTrackedStroke();
-            if (!IsRunning) return;
+            float deltaTime = Time.deltaTime;
+            bool held = SampleTrackedStroke(deltaTime);
 #if ENABLE_LEGACY_INPUT_MANAGER
             if (keyboard)
             {
@@ -63,63 +71,78 @@ namespace TipsyXR.Gameplay.Minigames
                 if (Input.GetKeyDown(KeyCode.E)) AcceptKey(1);
             }
 #endif
-            // Wait for the first intentional stroke before starting the timer.
-            if (elapsed == 0f && Level <= .05f) return;
-            Step(Time.deltaTime);
+            if (started) Step(deltaTime, held || (keyboard && lastKey != 0));
+            else Draw(WaitingHint(held));
         }
+
+        string WaitingHint(bool held) => held ? "Shake back and forth" : keyboard
+            ? "Drag or alternate Q / E" : "Grip the shaker to begin";
 
         void AcceptKey(int key)
         {
-            if (lastKey == key) { Level = Mathf.Max(0f, Level - .08f); return; }
+            if (lastKey == key) return;
             lastKey = key;
             Pump();
         }
 
-        void SampleTrackedStroke()
+        bool SampleTrackedStroke(float deltaTime)
         {
             var hand = tool.Owner;
-            if (!hand || hand != previousHand)
+            if (!hand || !hand.IsTracked)
+            {
+                previousHand = null;
+                return false;
+            }
+
+            Vector3 position = hand.TrackingOrigin
+                ? hand.TrackingOrigin.InverseTransformPoint(hand.transform.position)
+                : hand.transform.position;
+            if (hand != previousHand)
             {
                 previousHand = hand;
-                if (hand) strokeOrigin = hand.transform.position;
-                lastDirection = Vector3.zero;
-                return;
+                stroke.Reset(position);
             }
-            Vector3 stroke = hand.transform.position - strokeOrigin;
-            if (stroke.sqrMagnitude < MinimumStroke * MinimumStroke) return;
-            Vector3 direction = stroke.normalized;
-            if (lastDirection == Vector3.zero || Vector3.Dot(lastDirection, direction) < -.50f)
-            {
-                lastDirection = direction;
-                Pump();
-            }
-            strokeOrigin = hand.transform.position;
+            else if (stroke.Sample(position, deltaTime)) Pump();
+            return true;
         }
 
-        void Pump() => Level = Mathf.Clamp01(Level + PumpAmount);
+        void Pump()
+        {
+            started = true;
+            targetLevel = Mathf.Min(1f, targetLevel + PumpAmount);
+        }
 
-        void Step(float dt)
+        void Step(float dt, bool engaged)
         {
             elapsed += dt;
-            if (Level >= GoalMin && Level <= GoalMax)
+            targetLevel = Mathf.Max(0f, targetLevel - dt * DrainPerSecond);
+            Level = Mathf.Lerp(Level, targetLevel, 1f - Mathf.Exp(-NeedleResponse * dt));
+            bool inBand = Level >= GoalMin && Level <= GoalMax;
+            if (engaged && inBand)
                 HeldInBand += dt;
             else
                 HeldInBand = Mathf.Max(0f, HeldInBand - dt * .5f);
-            Level = Mathf.Max(0f, Level - dt * DrainPerSecond);
-            Draw(Level > GoalMax ? "Slow down" : Level < GoalMin ? "Shake back and forth" : "Keep it in the band");
+            string hint = !engaged ? "Grip the shaker" : Level > GoalMax ? "Slow down" :
+                inBand ? "Keep that rhythm" : "Shake a little faster";
+            Draw(hint);
             if (HeldInBand >= HoldSeconds) Finish(true);
             else if (elapsed >= TimeLimit) Finish(false);
         }
 
         void Draw(string hint)
         {
-            var scale = meter.localScale;
-            scale.x = Mathf.Max(.001f, .32f * Level);
-            meter.localScale = scale;
-            var position = meter.localPosition;
-            position.x = -.16f + scale.x / 2f;
-            meter.localPosition = position;
-            readout.text = $"{hint}\nIn band {HeldInBand:0.0} / {HoldSeconds:0} s   {Mathf.Max(0f, TimeLimit - elapsed):0}s left";
+            var markerPosition = marker.transform.localPosition;
+            markerPosition.y = markerBottom + markerTravel * Level;
+            marker.transform.localPosition = markerPosition;
+            marker.color = Level >= GoalMin && Level <= GoalMax ? new Color(.7f, 1f, .7f) : Color.white;
+
+            var scale = progressFill.localScale;
+            scale.y = Mathf.Max(.0001f, trackHeight * Mathf.Clamp01(HeldInBand / HoldSeconds));
+            progressFill.localScale = scale;
+            var position = progressFill.localPosition;
+            position.y = progressBottom + scale.y / 2f;
+            progressFill.localPosition = position;
+            readout.text = $"{hint}\n{Mathf.Max(0f, TimeLimit - elapsed):0.0}s left";
         }
 
         public void Cancel() => IsRunning = false;
@@ -129,6 +152,75 @@ namespace TipsyXR.Gameplay.Minigames
             IsRunning = false;
             if (success) cup.Mix.AddProcessing("shaken");
             completed?.Invoke(success);
+        }
+    }
+
+    public sealed class ShakerStroke
+    {
+        const float MinimumTravel = .075f;
+        const float MinimumSpeed = .16f;
+        const float RestSpeed = .035f;
+        const float RestTime = .12f;
+
+        Vector3 previous, endpoint, direction;
+        float duration, rested;
+
+        public void Reset(Vector3 position)
+        {
+            previous = endpoint = position;
+            direction = Vector3.zero;
+            duration = rested = 0f;
+        }
+
+        public bool Sample(Vector3 position, float deltaTime)
+        {
+            if (deltaTime <= 0f) return false;
+            float distance = Vector3.Distance(previous, position);
+            if (deltaTime > .12f || distance > Mathf.Max(.10f, 4f * deltaTime))
+            {
+                Reset(position);
+                return false;
+            }
+
+            previous = position;
+            if (distance < RestSpeed * deltaTime) rested += deltaTime;
+            else rested = 0f;
+            if (rested >= RestTime)
+            {
+                endpoint = position;
+                duration = 0f;
+                return false;
+            }
+
+            duration += deltaTime;
+            Vector3 movement = position - endpoint;
+            float distanceFromEndpoint = movement.magnitude;
+            bool firstStroke = direction == Vector3.zero;
+            float travel = firstStroke ? distanceFromEndpoint : -Vector3.Dot(direction, movement);
+            if (travel < -.002f && -travel >= distanceFromEndpoint * .5f)
+            {
+                // Track the end of the current stroke until the tool reverses.
+                endpoint = position;
+                duration = 0f;
+                return false;
+            }
+
+            if (!firstStroke && distanceFromEndpoint >= MinimumTravel * 1.3f &&
+                Mathf.Abs(travel) < distanceFromEndpoint * .7f)
+            {
+                // Picking up the shaker can establish a different axis from the actual shake.
+                direction = movement.normalized;
+                endpoint = position;
+                duration = 0f;
+                return false;
+            }
+            if (travel < MinimumTravel || travel < distanceFromEndpoint * .7f) return false;
+
+            bool quickEnough = travel >= MinimumSpeed * duration;
+            if (quickEnough) direction = movement.normalized;
+            endpoint = position;
+            duration = 0f;
+            return quickEnough && !firstStroke;
         }
     }
 }
