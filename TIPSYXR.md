@@ -44,11 +44,11 @@ Each larger menu includes the recipes from the smaller menus. Changes apply to t
 
 | Minigame | Quest interaction and reward |
 | --- | --- |
-| Shake | Pick up the 3D shaker with a middle-finger pinch and use short back-and-forth strokes. Build up the shaker icon, then keep moving in the green zone until the gold progress bar fills. |
-| Lemon cutting | Pick up the 3D knife and lower its tip until the gold contact ring appears. Follow the dotted guide and lift between cuts. |
+| Shake | Pour two different ingredients into the same glass. Pick up the shaker between the glass shelf and the sink to start. Use short back-and-forth strokes and keep the icon in the green zone until the gold bar fills. |
+| Lemon cutting | Pick up the knife to start cutting, or select **CUT HALF** or **CUT SLICE** beside the board. Lower the knife tip until the gold contact ring appears, then follow the dotted guide. |
 | Ice shaving | Pick up the 3D shaver and use short strokes along the remaining green rim. Keep the red core intact to add ice. |
 | Fishing | Pick up the rod to start the round. Select **REEL** with your free hand when the needle reaches gold. Five successful reels attract a fish patron. |
-| Blood collection | Aim at the activity and pinch thumb to index finger as each ring reaches its mark. Successful hits credit the bottle immediately, including when leaving the round early. |
+| Blood collection | Select **COLLECT BLOOD** on the drink shelf. Point at each drop and pinch thumb to index finger as its ring reaches the mark. Successful hits credit the bottle immediately, including when leaving the round early. |
 
 Minigames pause their timers and ignore scoring input when tracked controls are interrupted. The desktop preview uses mouse dragging for physical tools. Alternate **Q** and **E** as another way to shake, click **REEL** or press **Space** while holding the rod, and click blood drops to collect them.
 
@@ -80,7 +80,7 @@ Desktop preview starts without an XR loader. For a connected Quest Link headset,
 - Turn around to prep. Move a clean glass from the shelf to the worktop and another appears. Pick up a glass or pour into it to choose it for finishing. The fill guide follows that glass and shows the ticket goal and spill feedback.
 - Tip a held glass into the rear sink. The stream follows the rim while the glass stays tipped over the basin and splashes inside the drain. Deliberately releasing a glass over the basin empties it with a splash. Tilt a bottle above the glass to pour, and use a shallow angle for a slower top-up.
 - For draft beer, use the tap on the left prep counter under the drink shelf. Hold a glass under the spout with one hand. Pinch the handle with the other hand and pull it toward you, then release to stop the flow. The drip tray catches beer when there’s no glass under the spout.
-- Open **MINIGAMES > SHAKE** after adding two ingredients. Hold the shaker and adjust your rhythm so its icon stays in the green band for three seconds. The gold bar shows your progress.
+- The shaker, knife, ice shaver, and fishing rod stay at their spots on the rear prep bar. Pick up a tool to start its activity. The **MINIGAMES** menu also opens the lessons.
 - Keep the hand holding the glass in view as you turn back to the patron. Hold the upright glass over **SERVE** until the coaster says **RELEASE**, then open the pinch to submit it.
 - **PLACE BAR**, **LOWER**, and **RAISE** adjust the station without moving the tracked headset. Height calibration is saved on the headset. Dropped tools return automatically, and **RESTOCK** returns the tools and refills the bottles and draft tap while preserving the drink. **RESET DRINK** empties the glass.
 

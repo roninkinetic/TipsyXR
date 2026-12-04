@@ -9,6 +9,7 @@ Validated on December 4, 2026 with Unity **6000.5.10f1**.
 - Three fast, accurate orders changed Steady to Busy and brought the next patron in five seconds. Two incorrect serves returned the pace to Steady without replacing the active ticket or shortening its target. Two long preparations then changed Steady to Relaxed and scheduled the next patron in 13 seconds. The timer paused while the Audio card was open.
 - The comprehensive Play Mode review used simulated controllers to pour into the glass, miss and see the spill cue, align with the serve mat, and release exactly once. It also verified bottle recovery, restocking with an active drink, practice replay without a second payout, and desktop passthrough fallback with the order and drink intact.
 - The updated minigames passed a complete tracked shake, both guided lemon cuts, an ice shave, five reels with the rod held, and an early exit that kept blood already added to the bottle.
+- The equipment rack Play Mode review picked up the shaker directly for a shaken Gum order. A one-ingredient glass kept the meter closed. With two ingredients, pickup opened the meter and kept the glass in the other hand. Timed strokes finished the drink and regripping preserved progress. The review also checked direct knife, ice shaver, fishing rod, and blood collection starts.
 - The shift review recreated the Unity bar from its checkpoint and confirmed the same patron, live ticket, partial drink, bottle stock, service pace, and queued fish patron. Shark practice kept the real checkpoint intact. It also verified a deliberate serve, a saved payout, and the recovery release leaving the order open.
 - The recipe book opened to the current ticket, showed both cherries in Cherry Bomb, and displayed all seven ingredients of The King Slime. Render captures show the original ice and garnish art and the spectral glass effect.
 - The menu Play Mode review moved Adaptive from 18 to 26 recipes after three quick serves, then to 9 after repeated corrections. Selecting fixed tiers showed 9, 18, and 26 recipes. A Hard ticket stayed open after switching to Easy, and its recipe remained available while browsing the nine Easy recipes. The subsequent order used Easy. Desktop passthrough fallback preserved the partial drink and ticket.
@@ -25,9 +26,9 @@ Validated on December 4, 2026 with Unity **6000.5.10f1**.
 - The tracked-tool review repeated fruit cutting and ice shaving with the new 3D knife and shaver. Hovering or flipping the knife registered no cuts. The valid strokes granted both lemon garnishes and an ice ball.
 - In the shaker's XR input path, slow strokes stayed below the green zone, fast strokes overshot, and a steady rhythm filled the gold bar and applied the shaken tag.
 - Play mode renders show the original activity sprites, the bartender's guide, the 3D tools, the vertical shake meter, ingredient bands in mixed drinks, and the uniform fill after shaking.
-- The Android development build produced a 109,806,935-byte `TipsyXR-Quest.apk` and compiled the pixel prop and translucent hand shaders for the player.
+- The Android development build produced a 109,799,807-byte `TipsyXR-Quest.apk` and compiled the pixel prop and translucent hand shaders for the player.
 - Package inspection verified the application ID `world.rke.tipsyxr`, version `0.1.0` (code `1`), ARM64, minimum API 32, target API 36, the VR launch category, required hand tracking with the Meta permission, and Quest 3 in the supported device list.
-- APK SHA-256 `396BAA3516EAD7FE762CFAB9583EFC61F9C9A8DFF2909BDBF227612624DC1155`.
+- APK SHA-256 `C7CB04BE2BB799D4726402C8644024B0FE88F844B325B6B9988FCC9686525A72`.
 - The fork preserves all files inherited from `c2a7cf213cbc944cd9b19c0ea2f0d85ccf3927cc`. The separate original checkout is clean.
 
 The local APK is under `Builds/`. Unity screenshots are in `Builds/Menu-Review/` and `Builds/Layout-Review/`.

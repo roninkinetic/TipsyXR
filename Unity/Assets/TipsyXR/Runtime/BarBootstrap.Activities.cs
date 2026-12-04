@@ -13,7 +13,7 @@ namespace TipsyXR
         enum Activity { Shake, LemonHalf, LemonSlice, Ice, Fishing, Blood }
 
         Activity? selectedActivity;
-        GameObject activityMenu, activityCard, cutScene, shakeScene, fishingScene, bloodScene;
+        GameObject activityMenu, activityCard, shakeMeter, fishingPanel, bloodPanel;
         TextMesh activityTitle, activityBody;
         WorldButton activityStart;
         CuttingStation cutting;
@@ -55,10 +55,11 @@ namespace TipsyXR
             activityCard = card.gameObject;
             activityCard.SetActive(false);
 
-            cutScene = BuildCutting(root);
-            shakeScene = BuildShaker(root);
-            fishingScene = BuildFishing(root);
-            bloodScene = BuildBlood(root);
+            BuildCutting(root);
+            shakeMeter = BuildShaker(root);
+            fishingPanel = BuildFishing(root);
+            bloodPanel = BuildBlood(root);
+            BuildActivityEquipment(root);
             audio.WatchActivities(cutting, shaking, shaker.transform, blood);
             LeftHand.TriggerPressed += ReelWithRod;
             RightHand.TriggerPressed += ReelWithRod;
@@ -71,25 +72,27 @@ namespace TipsyXR
             button.label.transform.localPosition += Vector3.right * .013f;
         }
 
-        GameObject BuildCutting(Transform root)
+        void BuildCutting(Transform root)
         {
             var station = Child("Cutting station", root);
             var surface = Child("Cutting surface", station);
             surface.localPosition = new Vector3(-.29f, .923f, .68f);
             AddRestingSurface(Shape("Cutting wood", PrimitiveType.Cube, surface, new Vector3(0, -.012f, 0),
                 new Vector3(.44f, .022f, .43f), wheat, false));
-            knife = MakeTool(station, "Knife", new Vector3(-.46f, .932f, .475f),
+            knife = MakeTool(station, "Knife", KnifeHome,
                 new Vector3(.116f, .052f, .056f), StationToolArt.KnifeGrip);
             knife.ConfigureGrip(StationToolArt.KnifeGrip, Vector3.right);
             knife.Acquired += tool => audio.Play(BarAudio.Cue.KnifeDraw, tool.transform);
+            knife.Acquired += _ => TryUseTool(ChooseKnifeActivity());
             StationToolArt.CreateKnife(knife.transform);
             var knifeTip = Child("Knife blade tip", knife.transform);
             knifeTip.localPosition = StationToolArt.KnifeTip;
 
-            iceShaver = MakeTool(station, "Ice shaver", new Vector3(-.46f, .934f, .475f),
+            iceShaver = MakeTool(station, "Ice shaver", IceShaverHome,
                 new Vector3(.106f, .057f, .060f), StationToolArt.ShaverGrip);
             iceShaver.ConfigureGrip(StationToolArt.ShaverGrip, Vector3.right);
             iceShaver.Acquired += tool => audio.Play(BarAudio.Cue.KnifeDraw, tool.transform);
+            iceShaver.Acquired += _ => TryUseTool(Activity.Ice);
             StationToolArt.CreateIceShaver(iceShaver.transform);
             var shaverTip = Child("Ice shaver edge", iceShaver.transform);
             shaverTip.localPosition = StationToolArt.ShaverTip;
@@ -109,15 +112,14 @@ namespace TipsyXR
                 string message = cutRewardEarned ? "Finish added to the glass." : cuttingMessage;
                 FinishActivity(cutRewardEarned, message);
             };
-            station.gameObject.SetActive(false);
-            return station.gameObject;
         }
 
         GameObject BuildShaker(Transform root)
         {
             var station = Child("Shaking station", root);
-            shaker = MakeTool(station, "Shaker", new Vector3(-.29f, 1.024f, .57f), new Vector3(.126f, .246f, .126f));
+            shaker = MakeTool(station, "Shaker", ShakerHome, new Vector3(.126f, .246f, .126f));
             shaker.ConfigureGrip(StationToolArt.ShakerGrip, Vector3.forward);
+            shaker.Acquired += _ => TryUseTool(Activity.Shake);
             StationToolArt.CreateShaker(shaker.transform);
             var panel = Child("Shaker meter", station);
             panel.localPosition = new Vector3(.18f, 1.63f, .78f);
@@ -143,14 +145,15 @@ namespace TipsyXR
             shaking = station.gameObject.AddComponent<ShakerMinigame>();
             shaking.Configure(shaker, Glass, readout, marker, progress, markerTravel, trackHeight,
                 won => FinishActivity(won, shaking.ResultMessage), ActivityInputReady);
-            station.gameObject.SetActive(false);
-            return station.gameObject;
+            panel.gameObject.SetActive(false);
+            return panel.gameObject;
         }
 
         GameObject BuildFishing(Transform root)
         {
             var station = Child("Fishing station", root);
-            rod = MakeTool(station, "Fishing rod", new Vector3(-.267f, 1.13f, .60f), new Vector3(.17f, .35f, .10f));
+            rod = MakeTool(station, "Fishing rod", FishingRodHome, new Vector3(.17f, .35f, .10f));
+            rod.Acquired += _ => TryUseTool(Activity.Fishing);
             PixelArt(rod.transform, "Tool sprite", Art + "Minigames/rod", Vector3.zero, .29f, .38f);
             var panel = Child("Fishing card", station);
             panel.localPosition = new Vector3(.18f, 1.63f, .78f);
@@ -164,11 +167,11 @@ namespace TipsyXR
             fishing.Configure(dial, readout, won =>
             {
                 if (won) fishOrderWaiting = true;
-                FinishActivity(won, won ? "A fish patron is waiting. Take the next order." : "The fish got away. Try again from Minigames.");
+                FinishActivity(won, won ? "A fish patron is waiting. Take the next order." : "The fish got away. Put the rod down and pick it up to try again.");
             }, rod, ActivityInputReady);
             Button(panel, "REEL", new Vector3(0, -.199f, -.025f), fishing.AttemptReel, .22f, .056f);
-            station.gameObject.SetActive(false);
-            return station.gameObject;
+            panel.gameObject.SetActive(false);
+            return panel.gameObject;
         }
 
         GameObject BuildBlood(Transform root)
@@ -188,8 +191,8 @@ namespace TipsyXR
                     ml > 0 ? $"Refilled the blood bottle by {ml:0} mL." :
                     blood.CollectedDrops > 0 ? "The blood bottle is already full." : "No drops collected. Try again from Minigames."),
                 ActivityInputReady);
-            station.gameObject.SetActive(false);
-            return station.gameObject;
+            panel.gameObject.SetActive(false);
+            return panel.gameObject;
         }
 
         Grabbable MakeTool(Transform station, string name, Vector3 position, Vector3 bounds, Vector3 colliderCenter = default)
@@ -200,10 +203,15 @@ namespace TipsyXR
             collider.size = bounds;
             collider.center = colliderCenter;
             var grab = tool.gameObject.AddComponent<Grabbable>();
+            grab.AllowRemoteGrab = true;
             grab.Body.isKinematic = true;
             grab.Body.useGravity = false;
             grab.CaptureHome();
             grab.Released += released => released.ResetHome();
+            stationProps.Add(grab);
+            grab.Acquired += UpdateStationContacts;
+            grab.Released += UpdateStationContacts;
+            UpdateStationContacts(grab);
             return grab;
         }
 
@@ -241,6 +249,42 @@ namespace TipsyXR
 
         void OpenActivity(Activity activity)
         {
+            ShowActivity(activity);
+            if (!showNextActivityLesson && PlayerPrefs.GetInt(LessonKey(activity)) != 0) StartActivity();
+            showNextActivityLesson = false;
+        }
+
+        void OpenActivityAtStation(Activity activity)
+        {
+            if (GameMenuIsOpen || (activityRunning && selectedActivity == activity)) return;
+            string blocked = ActivityBlockReason(activity);
+            if (blocked != null)
+            {
+                FinishMessage(blocked);
+                return;
+            }
+            ShowActivity(activity);
+            showNextActivityLesson = false;
+            BeginActivity(activity);
+        }
+
+        void TryUseTool(Activity activity)
+        {
+            // Acquired fires before the hand finishes assigning its HeldObject.
+            // Starting an activity must leave the tool in the player's grip.
+            if (!activityRunning && !applicationPaused) OpenActivityAtStation(activity);
+        }
+
+        Activity ChooseKnifeActivity()
+        {
+            if (selectedActivity is Activity.LemonHalf or Activity.LemonSlice) return selectedActivity.Value;
+            var recipe = Orders.CurrentRecipe;
+            return recipe != null && recipe.Garnishes.Contains("lemon_sliced") &&
+                !Glass.Mix.Garnishes.Contains("lemon_sliced") ? Activity.LemonSlice : Activity.LemonHalf;
+        }
+
+        void ShowActivity(Activity activity)
+        {
             CancelActivity();
             activityMenu.SetActive(false);
             finishDrawer.SetActive(false);
@@ -254,60 +298,55 @@ namespace TipsyXR
             activityBody.text = Wrap(ActivityInstructions(activity), 39);
             activityStart.gameObject.SetActive(true);
             RefreshPatronCard();
-            if (!showNextActivityLesson && PlayerPrefs.GetInt(LessonKey(activity)) != 0) StartActivity();
-            showNextActivityLesson = false;
         }
 
         void StartActivity()
         {
             if (!selectedActivity.HasValue || activityRunning) return;
             var activity = selectedActivity.Value;
-            if (activity == Activity.Fishing && fishOrderWaiting)
+            string blocked = ActivityBlockReason(activity);
+            if (blocked != null)
             {
-                activityBody.text = "A fish patron is already waiting.\nTake the next order to seat them.";
+                activityBody.text = Wrap(blocked, 39);
                 return;
             }
-            if ((activity == Activity.LemonHalf || activity == Activity.LemonSlice) && Glass.Mix.Garnishes.Count >= 10)
-            {
-                activityBody.text = "The glass already has ten garnishes.\nClear finishes or finish the drink.";
-                return;
-            }
-            if (activity == Activity.Shake && (Glass.Mix.Ingredients.Count < 2 || Glass.Mix.ProcessingTags.Contains("shaken")))
-            {
-                activityBody.text = Glass.Mix.ProcessingTags.Contains("shaken")
-                    ? "This drink is already shaken.\nReset the glass to practise again."
-                    : "Pour two different ingredients first,\nthen select TRY IT.";
-                return;
-            }
+            BeginActivity(activity);
+        }
 
-            ReleaseHands();
+        string ActivityBlockReason(Activity activity)
+        {
+            if (activity == Activity.Fishing && fishOrderWaiting)
+                return "A fish patron is already waiting. Take the next order to seat them.";
+            if ((activity == Activity.LemonHalf || activity == Activity.LemonSlice) && Glass.Mix.Garnishes.Count >= 10)
+                return "The glass already has ten garnishes. Clear finishes or finish the drink.";
+            if (activity != Activity.Shake) return null;
+            if (Glass.Mix.ProcessingTags.Contains("shaken")) return "This drink is already shaken.";
+            return Glass.Mix.Ingredients.Count < 2 ? "Pour two different ingredients before using the shaker." : null;
+        }
+
+        void BeginActivity(Activity activity)
+        {
             activityGlass = Glass;
             activityRunning = true;
             activityStart.gameObject.SetActive(false);
             switch (activity)
             {
                 case Activity.Shake:
-                    shakeScene.SetActive(true);
-                    shaker.ResetHome();
+                    shakeMeter.SetActive(true);
                     shaking.Begin(!ControllerMode, activityGlass);
                     break;
                 case Activity.Fishing:
-                    fishingScene.SetActive(true);
-                    rod.ResetHome();
+                    fishingPanel.SetActive(true);
                     fishing.Begin(ControllerMode);
                     break;
                 case Activity.Blood:
-                    bloodScene.SetActive(true);
+                    bloodPanel.SetActive(true);
                     blood.Begin();
                     break;
                 default:
                     cutRewardEarned = false;
-                    cutScene.SetActive(true);
-                    var tool = activity == Activity.Ice ? iceShaver : knife;
-                    if (cutting.Begin(activity == Activity.Ice ? CuttingTask.IceBall :
+                    if (!cutting.Begin(activity == Activity.Ice ? CuttingTask.IceBall :
                         activity == Activity.LemonHalf ? CuttingTask.LemonHalf : CuttingTask.LemonSlice))
-                        Physics.IgnoreCollision(tool.GetComponent<Collider>(), activityGlass.GetComponent<Collider>());
-                    else
                         FinishActivity(false, "The cutting board could not start.");
                     break;
             }
@@ -346,10 +385,9 @@ namespace TipsyXR
             shaking.Cancel();
             fishing.Cancel();
             blood.Cancel();
-            cutScene.SetActive(false);
-            shakeScene.SetActive(false);
-            fishingScene.SetActive(false);
-            bloodScene.SetActive(false);
+            shakeMeter.SetActive(false);
+            fishingPanel.SetActive(false);
+            bloodPanel.SetActive(false);
             activityCard.SetActive(false);
             RefreshPatronCard();
         }

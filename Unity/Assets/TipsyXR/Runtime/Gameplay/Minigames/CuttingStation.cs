@@ -86,10 +86,6 @@ namespace TipsyXR.Gameplay.Minigames
             poseHint = pendingPoseHint = null;
             poseHintTime = 0f;
             ClearContact();
-            knife.gameObject.SetActive(task != CuttingTask.IceBall);
-            iceShaver.gameObject.SetActive(task == CuttingTask.IceBall);
-            ActiveTool.ResetHome();
-
             if (task == CuttingTask.IceBall)
             {
                 ice = new List<Vector2>
@@ -414,7 +410,6 @@ namespace TipsyXR.Gameplay.Minigames
         {
             IsActive = false;
             art.Hide();
-            ActiveTool.ResetHome();
             StatusChanged?.Invoke(message);
             if (garnish != null) Completed?.Invoke(garnish);
             Ended?.Invoke();
