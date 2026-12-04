@@ -169,7 +169,8 @@ namespace TipsyXR
             ticket.localPosition = new Vector3(-.40f, 1.69f, 1.04f);
             ticket.localRotation = Quaternion.Euler(0, 12f, 0);
             Card(ticket, "Prep ticket paper", new Vector2(.54f, .37f), cream);
-            Text("Prep ticket title", ticket, new Vector3(-.02f, .137f, -.017f), "PREP TICKET", .044f, Ink);
+            Text("Prep ticket title", ticket, new Vector3(-.105f, .137f, -.017f), "PREP TICKET", .044f, Ink);
+            prepPatronName = Text("Prep ticket patron", ticket, new Vector3(.150f, .137f, -.019f), "", .034f, Ink);
             Shape("Prep ticket rule", PrimitiveType.Cube, ticket, new Vector3(0, .105f, -.013f),
                 new Vector3(.45f, .002f, .001f), paperEdge, false);
             Orders.PreparationDisplay = Text("Prep order", ticket, new Vector3(-.222f, .078f, -.019f),

@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using TipsyXR.Interaction;
 using UnityEngine;
@@ -12,6 +13,17 @@ namespace TipsyXR.Gameplay
         readonly List<DrinkVessel> candidates = new List<DrinkVessel>();
         readonly HashSet<DrinkVessel> dropped = new HashSet<DrinkVessel>();
         int placementRevision;
+        Func<bool> canServe;
+        Action<DrinkVessel> serve;
+
+        internal void RouteToSeat(Func<bool> seatHasTicket, Action<DrinkVessel> submitToSeat)
+        {
+            canServe = seatHasTicket;
+            serve = submitToSeat;
+            ClearPendingDrops();
+        }
+
+        bool HasOpenTicket => canServe?.Invoke() ?? (Orders && !Orders.CurrentOrderComplete);
 
         void Awake() { GetComponent<Collider>().isTrigger = true; }
         void OnTriggerEnter(Collider other)
@@ -57,15 +69,17 @@ namespace TipsyXR.Gameplay
             dropped.Clear();
             foreach (var vessel in candidates)
             {
-                if (revision != placementRevision || !Orders || Orders.CurrentOrderComplete) break;
-                if (vessel && !vessel.Grab.IsHeld) Orders.Submit(vessel);
+                if (revision != placementRevision || !HasOpenTicket) break;
+                if (!vessel || vessel.Grab.IsHeld || !vessel.IsLiquidAvailable) continue;
+                if (serve != null) serve(vessel);
+                else Orders.Submit(vessel);
             }
             candidates.Clear();
         }
 
         public bool CanServeAtPlacement(DrinkVessel vessel)
         {
-            if (!isActiveAndEnabled || !Orders || Orders.CurrentOrderComplete || !vessel || vessel.IsShaker ||
+            if (!isActiveAndEnabled || !HasOpenTicket || !vessel || vessel.IsShaker ||
                 !vessel.IsLiquidAvailable || vessel.Mix.TotalMl <= .1f)
                 return false;
             var body = vessel.Grab.Body;

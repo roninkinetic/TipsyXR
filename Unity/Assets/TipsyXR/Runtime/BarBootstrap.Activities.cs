@@ -182,7 +182,7 @@ namespace TipsyXR
             fishing.Configure(dial, readout, won =>
             {
                 if (won) fishOrderWaiting = true;
-                FinishActivity(won, won ? "A fish patron is waiting. Take the next order." : "The fish got away. Put the rod down and pick it up to try again.");
+                FinishActivity(won, won ? "A fish patron will take the next free seat." : "The fish got away. Put the rod down and pick it up to try again.");
             }, rod, ActivityInputReady);
             Button(panel, "REEL", new Vector3(0, -.199f, -.025f), fishing.AttemptReel, .22f, .056f);
             panel.gameObject.SetActive(false);
@@ -338,7 +338,7 @@ namespace TipsyXR
         string ActivityBlockReason(Activity activity)
         {
             if (activity == Activity.Fishing && fishOrderWaiting)
-                return "A fish patron is already waiting. Take the next order to seat them.";
+                return "A fish patron is already waiting for a free seat.";
             if (activity == Activity.LemonHalf || activity == Activity.LemonSlice)
             {
                 if (activity == Activity.LemonSlice && Orders.IsGinTutorial && !CanGarnishTutorialGlass(Glass))

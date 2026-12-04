@@ -77,6 +77,12 @@ namespace TipsyXR
         {
             var order = Orders.CurrentRecipe;
             var recipes = RecipeCatalog.ForDifficulty(Orders.Difficulty);
+            if (order == null)
+            {
+                recipePageIndex = 0;
+                DrawRecipe(recipes[0]);
+                return;
+            }
             recipePageIndex = -1;
             for (int i = 0; i < recipes.Count; i++)
                 if (recipes[i].Id == order.Id) { recipePageIndex = i; break; }
@@ -96,7 +102,7 @@ namespace TipsyXR
         void DrawRecipe(RecipeDefinition recipe)
         {
             recipeTitle.text = recipe.DisplayName;
-            bool activeOrder = Orders.CurrentRecipe.Id == recipe.Id;
+            bool activeOrder = Orders.CurrentRecipe?.Id == recipe.Id;
             string label = DifficultyLabel(Orders.Difficulty);
             recipePage.text = recipePageIndex < 0
                 ? Orders.IsGinTutorial ? "TUTORIAL ORDER" : $"ACTIVE ORDER  /  OFF THE {label} MENU"

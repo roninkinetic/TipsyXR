@@ -95,7 +95,7 @@ namespace TipsyXR.Gameplay
         public void Replay()
         {
             if (!orders || Visible) return;
-            previousOrder = orders.CurrentRecipe == null || orders.IsGinTutorial ? null : orders.CaptureTicket();
+            previousOrder = orders.IsGinTutorial ? null : orders.CaptureTicket();
             previousDrink = previousOrder.HasValue ? glass.Mix.Copy() : null;
             glass.ClearDrink();
             StartLesson(practice: true);

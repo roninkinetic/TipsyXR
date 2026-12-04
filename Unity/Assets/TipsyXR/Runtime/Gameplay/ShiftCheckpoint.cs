@@ -20,12 +20,21 @@ namespace TipsyXR.Gameplay
         public Amount[] BottleStock;
         public string PatronId;
         public string[] SeatedPatronIds;
+        public PatronSeatState[] PatronSeats;
         public int ActivePatronSeat;
         public float WaitingPatronIn;
         public int RegularPatronIndex, FishPatronIndex;
         public bool FishOrderWaiting;
         public float PrepTarget, PrepElapsed, NextPatronIn;
         public PaceLevel TicketPace;
+
+        [Serializable]
+        public sealed class PatronSeatState
+        {
+            public string PatronId;
+            public OrderManager.TicketSnapshot Ticket;
+            public float Patience, Remaining, PrepTarget, DepartureIn;
+        }
 
         public static bool TryDecode(string json, out ShiftCheckpoint checkpoint)
         {

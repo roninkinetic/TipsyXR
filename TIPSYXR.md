@@ -10,23 +10,23 @@ The Unity bar keeps the original booth layout, pixel-art patrons, labelled bottl
 
 VR and MR share the same bar, drink, and current order. Both modes are on the Bar Setup card, which shows the active mode. At launch, the first tracked headset pose places the bar in front of the player at the saved height. TipsyXR restores the chosen mode on a tracked headset. The room stays visible until the Meta passthrough layer is ready. If passthrough stops, the opaque room returns while the app tries to recover it.
 
-The Unity bar includes all five Godot minigames. Shark opens each new shift with equal parts gin and rum. Shake it, pour it into a serving glass, then cut a lemon slice. Pick the slice up from the board and set it on the drink before serving. The front ticket identifies which patron is ordering. After Shark's drink, regulars arrive across four seats and take turns ordering. Winning a fishing round brings in Angle or Fishman ahead of the regulars, and species-specific recipes wait for an eligible patron. **Recipes** opens to the current ticket and its ingredient ratios and finishes. The Guide explains preparation labels and offers first-order practice and minigame lessons.
+The Unity bar includes all five Godot minigames. Shark opens each new shift alone with an order for equal parts gin and rum. Shake it, pour it into a serving glass, then cut a lemon slice. Pick the slice up from the board and set it on the drink before serving. Once the tutorial ends, up to four regulars can each hold an open ticket. Select any patron's card to show their full recipe at the prep station. Serve the drink on that patron's named pad in any order. Winning a fishing round brings in Angle or Fishman at the next free seat. The Guide offers first-order practice and minigame lessons.
 
-The shift resumes from a local checkpoint with its patron lineup, current ticket, prepared drinks, shaker contents, cut fruit, bottle stock, cash, adaptive pace, and any fish patron waiting to be seated. Shark's replay uses separate practice contents and keeps the saved shift. Active minigame rounds can be restarted after relaunch, and rewards already credited to the drink or stock are saved. Ice and garnishes appear on the glass using the original sprites, and the spectral finish uses the original cyan and violet palette.
+The shift resumes from a local checkpoint with its lineup, individual tickets and remaining patience, prepared drinks, shaker contents, cut fruit, bottle stock, cash, adaptive pace, and any fish patron waiting to be seated. Shark's replay uses separate practice contents and keeps the saved shift. Active minigame rounds can be restarted after relaunch, and rewards already credited to the drink or stock are saved. Ice and garnishes appear on the glass using the original sprites, and the spectral finish uses the original cyan and violet palette.
 
 The original **Piano Saxophone** plays during bar service. The **Audio** card also offers **Piano Solo 1** and **Shop Theme**. Point at either volume slider, pinch thumb to index finger and drag left or right. The mix previews while you drag and saves each slider independently. Original cues cover selection, glass pickup, pouring, the shaker, cutting and shaving, blood collection, patron arrivals, and payouts.
 
 ### Adaptive service pace
 
-A new shift starts at **Steady** after the tutorial. Three quick, accurate first-attempt orders move the pace one step faster. Two preparation-heavy orders or repeated incorrect submissions can slow it. The service card shows the current preparation goal, the time until the next order, and the reason when the pace changes. Goals allow more time for recipes with extra steps. Orders stay open when the goal elapses, and the preparation clock pauses for help cards, tracking interruptions, long idle gaps, and the tutorial.
+A new shift starts at **Steady** after the tutorial. Three quick, accurate first-attempt orders move the pace one step faster. Two preparation-heavy orders or repeated incorrect submissions can slow it. Each patron has a visible patience meter and countdown. Complex orders get more time, and a patron leaves when their own meter empties. Timers pause during menus, help cards, tracking interruptions, and Shark's practice lesson. The service card shows the pace and number of open orders.
 
-| Pace | Base preparation goal | Patron arrival and next-order delay |
+| Pace | Base preparation goal | Patron arrival delay |
 | --- | ---: | ---: |
 | Relaxed | 105 seconds | 13 seconds |
 | Steady | 80 seconds | 8 seconds |
 | Busy | 65 seconds | 5 seconds |
 
-**Next Order** takes the next patron's ticket immediately after a successful serve. **Skip Order** advances from an open regular ticket.
+**Ticket** cycles the recipe shown at the prep station. **Skip** dismisses the selected patron's order. A new arrival takes the free seat after the current arrival delay.
 
 ### Menu difficulty
 
@@ -81,7 +81,7 @@ Desktop preview starts without an XR loader. For a connected Quest Link headset,
 - Tip a held glass into the rear sink. The stream follows the rim while the glass stays tipped over the basin and splashes inside the drain. Deliberately releasing a glass over the basin empties it with a splash. Tilt a bottle above the glass to pour, and use a shallow angle for a slower top-up.
 - For draft beer, use the tap on the left prep counter under the drink shelf. Hold a glass under the spout with one hand. Pinch the handle with the other hand and pull it toward you, then release to stop the flow. The drip tray catches beer when there’s no glass under the spout.
 - The shaker, knife, ice shaver, and fishing rod start on the rear prep bar. The shaker keeps its angle when you pick it up and settles where you set it down on the counter. The other tools return to their holders on release. Pick up a tool to start its activity or use **MINIGAMES** to open the lessons.
-- Keep the hand holding the glass in view as you turn back to the patron. Hold the upright glass over the highlighted pad with their name. Open the pinch when the pad says **RELEASE**. A glass placed on a waiting or empty seat's pad stays on the counter with its contents.
+- Keep the hand holding the glass in view as you turn back to the patron. Hold the upright glass over the pad with their name. Open the pinch when the pad says **RELEASE**. Each open pad scores the glass against its own ticket. Glasses placed at empty seats stay on the counter with their contents.
 - **PLACE BAR**, **LOWER**, and **RAISE** adjust the station without moving the tracked headset. Height calibration is saved on the headset. **RESTOCK** returns the tools and fruit to their holders and refills the bottles and draft tap while preserving the drink. **RESET DRINK** empties the glass and shaker.
 
 ## Build and validate

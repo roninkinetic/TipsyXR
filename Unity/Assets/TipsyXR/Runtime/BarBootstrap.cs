@@ -162,7 +162,7 @@ namespace TipsyXR
             }
             BuildGlassRack();
 
-            var orderBoard = Child("Order ticket", root);
+            orderBoard = Child("Order ticket", root);
             orderBoard.localPosition = new Vector3(.36f, 1.79f, 1.29f);
             orderBoard.localRotation = Quaternion.Euler(0, 12f, 0);
             Card(orderBoard, "Order ticket paper", new Vector2(.55f, .40f), cream);
@@ -219,7 +219,11 @@ namespace TipsyXR
         {
             var brand = PixelArt(root, "Original title sign", Art + "UI/Game_Title_Asset",
                 new Vector3(-.78f, 1.87f, 1.45f), .58f, .34f);
-            if (brand) brand.transform.localRotation = Quaternion.Euler(0, 15, 0);
+            if (brand)
+            {
+                titleSign = brand.transform;
+                titleSign.localRotation = Quaternion.Euler(0, 15, 0);
+            }
 
             var panel = Child("Shift card", root);
             panel.localPosition = new Vector3(-1.43f, 1.42f, 1.13f);
@@ -249,7 +253,8 @@ namespace TipsyXR
             actions.localRotation = Quaternion.Euler(0, 26f, 0);
             Card(actions, "Bar tools card", new Vector2(.34f, .43f), cream);
             Text("Tools title", actions, new Vector3(0, .169f, -.016f), "SERVICE", .037f, Ink);
-            nextOrderButton = Button(actions, "NEXT ORDER", new Vector3(0, .104f, -.02f), NextRecipe, .265f, .054f);
+            nextOrderButton = Button(actions, "NEXT ORDER", new Vector3(-.069f, .104f, -.02f), NextRecipe, .124f, .054f);
+            skipOrderButton = Button(actions, "SKIP", new Vector3(.069f, .104f, -.02f), SkipFocusedTicket, .124f, .054f);
             Button(actions, "RESET DRINK", new Vector3(0, .040f, -.02f), ResetDrink, .265f, .054f);
             Text("Prep direction", actions, new Vector3(0, -.058f, -.016f), "TURN AROUND\nTO PREPARE DRINKS", .035f, Ink);
             Button(actions, "GUIDE", new Vector3(-.071f, -.152f, -.02f), ToggleGuide, .127f, .054f);
@@ -331,7 +336,7 @@ namespace TipsyXR
                 FinishMessage("Serve Shark's first drink to seat the next patron.");
                 return;
             }
-            AdvancePatron();
+            SelectPatronTicket(FindNextTicket(focusedPatronSeat));
         }
 
         void Recenter()

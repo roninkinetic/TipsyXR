@@ -14,19 +14,21 @@ namespace TipsyXR.Gameplay
         public TextMesh Display;
         public TextMesh PreparationDisplay;
         public TextMesh PatronDisplay;
-        public RecipeDefinition CurrentRecipe { get; private set; }
+        public RecipeDefinition CurrentRecipe => displayedTicket.Recipe;
         public RecipeDifficulty Difficulty { get; private set; } = RecipeCatalog.DefaultDifficulty;
         public bool IsGinTutorial => CurrentRecipe?.Id == GinTutorialId;
-        public bool IsPractice { get; private set; }
+        public bool IsPractice => displayedTicket.Practice;
         internal bool HasRestoredSnapshot { get; private set; }
-        public bool CurrentOrderComplete { get; private set; }
+        public bool CurrentOrderComplete => displayedTicket.Complete;
         public int ServedCount { get; private set; }
         public int Cash { get; private set; }
-        public ScoreResult LastResult { get; private set; }
+        public ScoreResult LastResult => displayedTicket.Result;
         public event Action OrderChanged;
         public event Action<ScoreResult> OrderServed;
         readonly List<RecipeDefinition> deferredSpeciesRecipes = new List<RecipeDefinition>();
-        string feedback, regularRecipeCursor;
+        Ticket displayedTicket;
+        string regularRecipeCursor;
+        bool hasDisplayedTicket;
 
         [Serializable]
         public sealed class Snapshot
@@ -44,6 +46,14 @@ namespace TipsyXR.Gameplay
         {
             public string summary;
             public float score, ingredientDeduction, glassDeduction, processingDeduction, finishDeduction, fillFactor, overflowDeduction;
+        }
+
+        [Serializable]
+        public sealed class TicketSnapshot
+        {
+            public string recipeId, feedback;
+            public bool completed;
+            public ResultSnapshot lastResult;
         }
 
         internal readonly struct Ticket
@@ -64,13 +74,13 @@ namespace TipsyXR.Gameplay
             }
         }
 
-        void Start() { if (CurrentRecipe == null) StartGinTutorial(); else RefreshDisplay(); }
+        void Start() { if (!hasDisplayedTicket) StartGinTutorial(); else RefreshDisplay(); }
 
         public void StartGinTutorial(bool practice = false)
             => RestoreTicket(new Ticket(GinTutorialRecipe(), false, practice, null, TutorialInstructions));
 
         const string TutorialInstructions = "Shake, pour into a glass, then add a lemon slice.";
-        const string OrderInstructions = "Match the recipe. Use the lit SERVE pad.";
+        const string OrderInstructions = "Use the serving pad for this patron.";
 
         static RecipeDefinition GinTutorialRecipe()
         {
@@ -103,41 +113,47 @@ namespace TipsyXR.Gameplay
             return true;
         }
 
-        void ActivateRecipe(RecipeDefinition recipe)
+        void ActivateRecipe(RecipeDefinition recipe) => RestoreTicket(NewTicket(recipe));
+
+        static Ticket NewTicket(RecipeDefinition recipe) => new Ticket(recipe, false, false, null,
+            recipe.Id == GinTutorialId ? TutorialInstructions : OrderInstructions);
+
+        internal bool TryCreatePatronTicket(string species, out Ticket ticket, bool fishingReward = false)
         {
-            string instructions = recipe.Id == GinTutorialId ? TutorialInstructions : OrderInstructions;
-            RestoreTicket(new Ticket(recipe, false, false, null, instructions));
+            ticket = default;
+            if (IsPractice || (IsGinTutorial && !CurrentOrderComplete)) return false;
+            RecipeDefinition recipe = fishingReward ? RecipeCatalog.Get(RecipeCatalog.FishingRewardId)
+                : TakeNextRecipe(species, regularRecipeCursor);
+            if (recipe == null) return false;
+            ticket = NewTicket(recipe);
+            return true;
         }
 
-        public Snapshot CaptureSnapshot()
+        public Snapshot CaptureSnapshot() => CurrentRecipe == null || IsPractice ? null : CaptureSnapshot(displayedTicket);
+
+        internal Snapshot CaptureShiftSnapshot()
         {
-            if (CurrentRecipe == null || IsPractice) return null;
-            var snapshot = new Snapshot
-            {
-                recipeId = CurrentRecipe.Id,
-                completed = CurrentOrderComplete,
-                hasLastResult = LastResult != null,
-                servedCount = ServedCount,
-                cash = Cash,
-                difficulty = Difficulty,
-                feedback = feedback,
-                regularRecipeCursor = regularRecipeCursor,
-                deferredSpeciesRecipeIds = deferredSpeciesRecipes.ConvertAll(recipe => recipe.Id).ToArray()
-            };
-            if (LastResult != null)
-                snapshot.lastResult = new ResultSnapshot
-                {
-                    score = LastResult.Score,
-                    summary = LastResult.Summary,
-                    ingredientDeduction = LastResult.IngredientDeduction,
-                    glassDeduction = LastResult.GlassDeduction,
-                    processingDeduction = LastResult.ProcessingDeduction,
-                    finishDeduction = LastResult.FinishDeduction,
-                    fillFactor = LastResult.FillFactor,
-                    overflowDeduction = LastResult.OverflowDeduction
-                };
-            return snapshot;
+            if (!hasDisplayedTicket || IsPractice) return null;
+            if (CurrentRecipe != null) return CaptureSnapshot(displayedTicket);
+
+            // The lineup is saved separately. Keep a regular recipe ID for legacy shift readers.
+            var fallback = RecipeCatalog.Get(regularRecipeCursor) ?? RecipeCatalog.All[0];
+            return CaptureSnapshot(NewTicket(fallback));
         }
+
+        Snapshot CaptureSnapshot(Ticket ticket) => new Snapshot
+        {
+            recipeId = ticket.Recipe.Id,
+            completed = ticket.Complete,
+            hasLastResult = ticket.Result != null,
+            servedCount = ServedCount,
+            cash = Cash,
+            difficulty = Difficulty,
+            feedback = ticket.Feedback,
+            regularRecipeCursor = regularRecipeCursor,
+            deferredSpeciesRecipeIds = deferredSpeciesRecipes.ConvertAll(recipe => recipe.Id).ToArray(),
+            lastResult = CaptureResult(ticket.Result)
+        };
 
         public bool TryRestoreSnapshot(Snapshot snapshot)
         {
@@ -158,16 +174,50 @@ namespace TipsyXR.Gameplay
                         !deferredSpeciesRecipes.Contains(waiting)) deferredSpeciesRecipes.Add(waiting);
                 }
 
-            var result = snapshot.hasLastResult ? RestoreResult(snapshot.lastResult, snapshot.completed) : null;
-            string note = ReadText(snapshot.feedback, 160);
-            if (string.IsNullOrEmpty(note))
-                note = snapshot.completed ? "Served." : recipe.Id == GinTutorialId ? TutorialInstructions : OrderInstructions;
             Cash = Math.Max(0, snapshot.cash);
             ServedCount = Math.Max(0, snapshot.servedCount);
             HasRestoredSnapshot = true;
-            RestoreTicket(new Ticket(recipe, snapshot.completed, false, result, note));
+            RestoreTicket(RestoreSavedTicket(recipe, snapshot.completed, snapshot.feedback,
+                snapshot.hasLastResult ? snapshot.lastResult : null));
             return true;
         }
+
+        internal static TicketSnapshot CapturePatronTicket(Ticket ticket) => ticket.Recipe == null || ticket.Recipe.Id == GinTutorialId || ticket.Practice ? null : new TicketSnapshot
+        {
+            recipeId = ticket.Recipe.Id,
+            completed = ticket.Complete,
+            feedback = ticket.Feedback,
+            lastResult = CaptureResult(ticket.Result)
+        };
+
+        internal static bool TryRestorePatronTicket(TicketSnapshot snapshot, out Ticket ticket)
+        {
+            ticket = default;
+            var recipe = FindSnapshotRecipe(snapshot?.recipeId);
+            if (recipe == null || recipe.Id == GinTutorialId) return false;
+            ticket = RestoreSavedTicket(recipe, snapshot.completed, snapshot.feedback, snapshot.lastResult);
+            return true;
+        }
+
+        static Ticket RestoreSavedTicket(RecipeDefinition recipe, bool completed, string feedback, ResultSnapshot result)
+        {
+            string note = ReadText(feedback, 160);
+            if (string.IsNullOrEmpty(note))
+                note = completed ? "Served." : recipe.Id == GinTutorialId ? TutorialInstructions : OrderInstructions;
+            return new Ticket(recipe, completed, false, RestoreResult(result, completed), note);
+        }
+
+        static ResultSnapshot CaptureResult(ScoreResult result) => result == null ? null : new ResultSnapshot
+        {
+            score = result.Score,
+            summary = result.Summary,
+            ingredientDeduction = result.IngredientDeduction,
+            glassDeduction = result.GlassDeduction,
+            processingDeduction = result.ProcessingDeduction,
+            finishDeduction = result.FinishDeduction,
+            fillFactor = result.FillFactor,
+            overflowDeduction = result.OverflowDeduction
+        };
 
         static RecipeDefinition FindSnapshotRecipe(string recipeId)
         {
@@ -200,17 +250,19 @@ namespace TipsyXR.Gameplay
             return bounded.Replace('<', '(').Replace('>', ')');
         }
 
-        internal Ticket CaptureTicket() => new Ticket(CurrentRecipe, CurrentOrderComplete, IsPractice, LastResult, feedback);
+        internal Ticket CaptureTicket() => displayedTicket;
 
         internal void RestoreTicket(Ticket ticket)
         {
-            CurrentRecipe = ticket.Recipe;
-            CurrentOrderComplete = ticket.Complete;
-            IsPractice = ticket.Practice;
-            LastResult = ticket.Result;
-            feedback = ticket.Feedback;
-            RefreshDisplay();
+            DisplayPatronTicket(ticket);
             OrderChanged?.Invoke();
+        }
+
+        internal void DisplayPatronTicket(Ticket? ticket)
+        {
+            displayedTicket = ticket.GetValueOrDefault();
+            hasDisplayedTicket = true;
+            RefreshDisplay();
         }
 
         public void NamePatron(string name)
@@ -228,38 +280,59 @@ namespace TipsyXR.Gameplay
 
         public bool Submit(DrinkVessel vessel)
         {
+            if (!TryServeTicket(vessel, displayedTicket, out var updated, out var result)) return false;
+            DisplayPatronTicket(updated);
+            OrderServed?.Invoke(result);
+            return result.IsSatisfactory;
+        }
+
+        internal bool TryServePatronTicket(DrinkVessel vessel, Ticket ticket, out Ticket updated, out ScoreResult result)
+        {
+            updated = ticket;
+            result = null;
+            if (IsPractice || (IsGinTutorial && !CurrentOrderComplete) || ticket.Practice || ticket.Recipe?.Id == GinTutorialId)
+                return false;
+            if (!TryServeTicket(vessel, ticket, out updated, out result)) return false;
+            RefreshDisplay();
+            OrderServed?.Invoke(result);
+            return true;
+        }
+
+        bool TryServeTicket(DrinkVessel vessel, Ticket ticket, out Ticket updated, out ScoreResult result)
+        {
+            updated = ticket;
+            result = null;
             if (!vessel || vessel.IsShaker || !vessel.IsLiquidAvailable || vessel.Grab.IsHeld || vessel.Mix.TotalMl <= .1f ||
-                CurrentRecipe == null || CurrentOrderComplete) return false;
+                ticket.Recipe == null || ticket.Complete) return false;
             var mix = vessel.Mix;
-            var result = DrinkScorer.Score(mix, CurrentRecipe);
-            string correction = IsGinTutorial ? MissingTutorialPreparation(mix) : null;
+            var recipe = ticket.Recipe;
+            result = DrinkScorer.Score(mix, recipe);
+            string correction = recipe.Id == GinTutorialId ? MissingTutorialPreparation(mix) : null;
             if (correction != null && result.IsSatisfactory)
             {
                 // Regular tickets can pass with a missing finish. Shark waits for both tutorial actions.
                 result = new ScoreResult(DrinkScorer.SatisfactoryThreshold - .01f, correction, result.IngredientDeduction,
                     result.GlassDeduction, result.ProcessingDeduction, result.FinishDeduction, result.FillFactor, result.OverflowDeduction);
             }
-            correction ??= result.Score < .95f ? Correction(result, mix, CurrentRecipe) : null;
-            LastResult = result;
+            correction ??= result.Score < .95f ? Correction(result, mix, recipe) : null;
+            string note;
             if (result.IsSatisfactory)
             {
-                CurrentOrderComplete = true;
-                if (IsPractice) feedback = $"Practice served! {result.Score * 100f:0}/100";
+                if (ticket.Practice) note = $"Practice served! {result.Score * 100f:0}/100";
                 else
                 {
                     if (ServedCount < int.MaxValue) ServedCount++;
                     int payout = 10 + Mathf.RoundToInt(5f * result.Score);
                     Cash += Math.Min(int.MaxValue - Cash, payout);
-                    feedback = $"Served! {result.Score * 100f:0}/100  +${payout}";
+                    note = $"Served! {result.Score * 100f:0}/100  +${payout}";
                 }
-                if (correction != null) feedback += "\n" + correction;
+                if (correction != null) note += "\n" + correction;
                 vessel.ClearDrink();
                 vessel.Grab.ResetHome();
             }
-            else feedback = $"Score {result.Score * 100f:0}/100\n{correction}";
-            RefreshDisplay();
-            OrderServed?.Invoke(result);
-            return result.IsSatisfactory;
+            else note = $"Score {result.Score * 100f:0}/100\n{correction}";
+            updated = new Ticket(recipe, result.IsSatisfactory, ticket.Practice, result, note);
+            return true;
         }
 
         static string MissingTutorialPreparation(DrinkMix mix)
@@ -270,7 +343,13 @@ namespace TipsyXR.Gameplay
 
         public void RefreshDisplay()
         {
-            if (CurrentRecipe == null || (!Display && !PreparationDisplay)) return;
+            if (!Display && !PreparationDisplay) return;
+            if (CurrentRecipe == null)
+            {
+                if (Display) Display.text = $"No open ticket\nServed: {ServedCount}  Cash: ${Cash}";
+                if (PreparationDisplay) PreparationDisplay.text = "No open ticket";
+                return;
+            }
             var text = new StringBuilder();
             text.Append(CurrentRecipe.DisplayName).Append('\n');
             float total = 0f;
@@ -287,7 +366,7 @@ namespace TipsyXR.Gameplay
             else if (CurrentRecipe.IcePreference == IcePreference.Forbidden) text.Append("  /  No ice");
             if (PreparationDisplay) PreparationDisplay.text = WrapForBoard(text.ToString(), 36);
             if (!Display) return;
-            text.Append("\n\n").Append(feedback).Append("\nServed: ").Append(ServedCount).Append("  Cash: $").Append(Cash);
+            text.Append("\n\n").Append(displayedTicket.Feedback).Append("\nServed: ").Append(ServedCount).Append("  Cash: $").Append(Cash);
             Display.text = WrapForBoard(text.ToString(), 38);
         }
 
@@ -339,7 +418,13 @@ namespace TipsyXR.Gameplay
 
         public void NextOrder(string species = null)
         {
-            if (RecipeCatalog.All.Count == 0 || (IsGinTutorial && !CurrentOrderComplete)) return;
+            if (IsGinTutorial && !CurrentOrderComplete) return;
+            var recipe = TakeNextRecipe(species, species != null ? regularRecipeCursor : CurrentRecipe?.Id);
+            if (recipe != null) ActivateRecipe(recipe);
+        }
+
+        RecipeDefinition TakeNextRecipe(string species, string previous)
+        {
             if (species != null)
             {
                 int waiting = deferredSpeciesRecipes.FindIndex(recipe => RecipeCatalog.Includes(recipe, Difficulty) && CanOrder(recipe, species));
@@ -347,13 +432,11 @@ namespace TipsyXR.Gameplay
                 {
                     var recipe = deferredSpeciesRecipes[waiting];
                     deferredSpeciesRecipes.RemoveAt(waiting);
-                    ActivateRecipe(recipe);
-                    return;
+                    return recipe;
                 }
             }
 
             int currentIndex = -1;
-            string previous = species != null ? regularRecipeCursor : CurrentRecipe?.Id;
             for (int i = 0; i < RecipeCatalog.All.Count; i++)
                 if (RecipeCatalog.All[i].Id == previous) { currentIndex = i; break; }
             for (int offset = 1; offset <= RecipeCatalog.All.Count; offset++)
@@ -368,9 +451,9 @@ namespace TipsyXR.Gameplay
 
                 regularRecipeCursor = recipe.Id;
                 deferredSpeciesRecipes.Remove(recipe);
-                ActivateRecipe(recipe);
-                return;
+                return recipe;
             }
+            return null;
         }
 
         static bool CanOrder(RecipeDefinition recipe, string species) => recipe.AllowedSpecies.Count == 0

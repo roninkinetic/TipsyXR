@@ -29,9 +29,9 @@ namespace TipsyXR.Presentation
         internal void ListenForOrders(OrderManager orderManager)
         {
             if (orders == orderManager) return;
-            if (orders) orders.OrderServed -= React;
+            if (orders) orders.OrderServed -= ReactToOrder;
             orders = orderManager;
-            if (orders) orders.OrderServed += React;
+            if (orders) orders.OrderServed += ReactToOrder;
         }
 
         public void Show(string patronId)
@@ -69,7 +69,7 @@ namespace TipsyXR.Presentation
             speakingUntil = speakingSince + .9f;
         }
 
-        void React(ScoreResult result)
+        internal void ReactToOrder(ScoreResult result)
         {
             expression = result.IsSatisfactory ? 2 : 4;
             reactingUntil = Time.unscaledTime + 2.7f;
@@ -89,7 +89,7 @@ namespace TipsyXR.Presentation
 
         void OnDestroy()
         {
-            if (orders) orders.OrderServed -= React;
+            if (orders) orders.OrderServed -= ReactToOrder;
             foreach (Sprite[] sheet in atlas.Values)
                 foreach (Sprite frame in sheet) Destroy(frame);
         }

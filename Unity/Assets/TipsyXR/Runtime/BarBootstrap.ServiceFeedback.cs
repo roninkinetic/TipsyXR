@@ -54,6 +54,7 @@ namespace TipsyXR
             Modes.StatusChanged += FinishMessage;
             Modes.ModeChanged += DisplayMode;
             DisplayMode(Modes.CurrentMode);
+            PositionServiceBoards(Orders.IsGinTutorial);
             UpdateServiceFeedback();
         }
 
@@ -88,9 +89,7 @@ namespace TipsyXR
 
             if (Application.isFocused) RecoverDroppedProps();
             bool openTicket = Orders.CurrentRecipe != null && !Orders.CurrentOrderComplete;
-            bool ready = openTicket && (HandCanServe(LeftHand) || HandCanServe(RightHand))
-                && (!patronTutorial.Visible || patronTutorial.Stage != PatronStage.Greeting);
-            if (showingReleaseCue != ready) RefreshServingPads(ready);
+            RefreshServingPads(showReleaseCue: patronTutorial.Stage != PatronStage.Greeting);
 
             bool showFill = openTicket && !activityRunning && (!patronTutorial.Visible
                 || patronTutorial.Stage != PatronStage.Greeting);
@@ -156,7 +155,7 @@ namespace TipsyXR
         {
             var vessel = item.GetComponent<DrinkVessel>();
             drinkSink.NotifyGlassReleased(vessel);
-            if (activeServingZone) activeServingZone.NotifyGlassReleased(vessel);
+            foreach (var pad in servingPads) pad.Zone.NotifyGlassReleased(vessel);
         }
 
         void RecoverDroppedProps()

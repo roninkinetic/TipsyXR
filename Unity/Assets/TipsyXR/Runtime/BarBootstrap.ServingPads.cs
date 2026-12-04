@@ -11,16 +11,14 @@ namespace TipsyXR
         readonly (ServeZone Zone, Renderer Border, Renderer Paper, TextMesh Label, SpriteRenderer Arrow)[] servingPads =
             new (ServeZone, Renderer, Renderer, TextMesh, SpriteRenderer)[PatronSeatCount];
         Transform servingAudioPoint;
-        ServeZone activeServingZone;
-        bool showingReleaseCue;
 
         void BuildServingPads(Transform root)
         {
             servingAudioPoint = Child("Serving payout audio", root);
-            audio.WatchOrders(Orders, servingAudioPoint);
             var pads = Child("Serving pads", root);
             for (int i = 0; i < PatronSeatCount; i++)
             {
+                int seat = i;
                 var pad = Child($"Serving pad {i + 1}", pads);
                 pad.localPosition = new Vector3(PatronSeatX(i), .90f, .65f);
                 var border = Shape("Pad border", PrimitiveType.Cube, pad, new Vector3(0f, .006f, 0f),
@@ -41,37 +39,36 @@ namespace TipsyXR
                 trigger.GetComponent<Renderer>().enabled = false;
                 var zone = trigger.AddComponent<ServeZone>();
                 zone.Orders = Orders;
+                zone.RouteToSeat(() => CanServeAtSeat(seat), glass => ServePatronAtPad(seat, glass));
                 trigger.SetActive(false);
                 servingPads[i] = (zone, border.GetComponent<Renderer>(), paper.GetComponent<Renderer>(), label, arrow);
             }
 
-            Orders.OrderChanged += () => { if (activeServingZone) activeServingZone.ClearPendingDrops(); };
-            Orders.OrderServed += _ => RefreshServingPads();
+            Orders.OrderChanged += () =>
+            {
+                foreach (var pad in servingPads) pad.Zone.ClearPendingDrops();
+            };
         }
 
-        void RefreshServingPads(bool releaseReady = false)
+        void RefreshServingPads(bool showReleaseCue = false)
         {
-            showingReleaseCue = releaseReady;
             bool tutorial = Orders.IsGinTutorial;
-            int activeSeat = tutorial ? SharkSeat : activePatronSeat;
-            bool served = Orders.CurrentOrderComplete;
-            activeServingZone = null;
             for (int i = 0; i < servingPads.Length; i++)
             {
                 var pad = servingPads[i];
-                var patron = tutorial ? (i == SharkSeat ? PatronCatalog.Get(PatronCatalog.SharkId) : null) : seatedPatrons[i];
-                bool current = i == activeSeat && patron != null;
-                bool accepting = current && !served && Orders.CurrentRecipe != null;
+                var order = seatedOrders[i];
+                var patron = tutorial ? (i == SharkSeat ? PatronCatalog.Get(PatronCatalog.SharkId) : null) : order?.Patron;
+                bool accepting = CanServeAtSeat(i);
                 if (pad.Zone.gameObject.activeSelf != accepting) pad.Zone.gameObject.SetActive(accepting);
                 if (pad.Arrow && pad.Arrow.gameObject.activeSelf != accepting) pad.Arrow.gameObject.SetActive(accepting);
-                if (accepting) activeServingZone = pad.Zone;
-                if (current) servingAudioPoint.position = pad.Zone.transform.position;
+                bool ready = accepting && showReleaseCue &&
+                    (HandCanServe(LeftHand, pad.Zone) || HandCanServe(RightHand, pad.Zone));
 
                 var border = accepting ? brass : paperEdge;
                 if (pad.Border.sharedMaterial != border) pad.Border.sharedMaterial = border;
                 var paper = accepting ? cream : wheat;
                 if (pad.Paper.sharedMaterial != paper) pad.Paper.sharedMaterial = paper;
-                string status = current ? (served ? "SERVED" : releaseReady ? "RELEASE" : "SERVE") : "WAITING";
+                string status = accepting ? (ready ? "RELEASE" : "SERVE") : "SERVED";
                 string caption = patron == null ? "OPEN SEAT" : patron.DisplayName + "\n" + status;
                 if (pad.Label.text != caption) pad.Label.text = caption;
                 var ink = accepting ? ReadyInk : Ink;
@@ -79,7 +76,7 @@ namespace TipsyXR
             }
         }
 
-        bool HandCanServe(XRHand hand) => activeServingZone && hand.HeldObject &&
-            hand.HeldObject.TryGetComponent<DrinkVessel>(out var vessel) && activeServingZone.CanServeAtPlacement(vessel);
+        static bool HandCanServe(XRHand hand, ServeZone zone) => hand.HeldObject &&
+            hand.HeldObject.TryGetComponent<DrinkVessel>(out var vessel) && zone.CanServeAtPlacement(vessel);
     }
 }

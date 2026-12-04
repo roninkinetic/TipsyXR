@@ -3,9 +3,9 @@
 Validated on December 4, 2026 with Unity **6000.5.10f1**.
 
 - Unity script compilation passed.
-- The EditMode suite passed **167 tests** with zero failures or skips. Coverage includes the required first-order preparation, safe garnish placement, shaker pickups and both routes, fruit cutting, checkpoint data, draft drainage, sink effects, and pending placements during serving-pad ticket changes.
-- The first-order Play Mode review started with Shark alone, rejected drinks missing the shake or slice, shook and returned the drink to a glass, cut all four strokes, and delivered the slice by hand. A release over the shaker returned the slice to the cutting board. The first successful serve began paced arrivals across four distinct seats. After a regular serve, the next waiting patron took the ticket and a fresh arrival filled the empty seat. A fresh bar instance restored the four seats and active ticket from the checkpoint.
-- The serving-pad Play Mode review aligned all four pads with their seats, served Shark at his own pad, and confirmed that an upright release on a waiting or empty pad leaves the drink intact. The active pad accepted one serve and eligibility moved to the next patron's pad with the ticket.
+- The EditMode suite passed **173 tests** with zero failures or skips. Coverage includes independent tickets and payouts, seat checkpoint data, meter timing and display, required first-order preparation, shaker routes, fruit cutting, draft drainage, sink effects, and pending placements during ticket changes.
+- The first-order Play Mode review started with Shark alone, rejected drinks missing the shake or slice, shook and returned the drink to a glass, cut all four strokes, and delivered the slice by hand. A release over the shaker returned the slice to the cutting board. Only Shark's pad served the drink. The tutorial completed before paced arrivals began across the four regular seats.
+- The four-patron Play Mode review served seats four and two out of order while the selected and other waiting tickets kept their recipes. It confirmed a shared payout, independent seat refills, distinct visible meter levels, Guide pause, and an isolated timeout. A fresh bar instance restored the remaining patience, seats, tickets, and shift totals.
 - The patron replay review used the clean shelf glass for practice and verified that exiting restored the live order and its prepared worktop glass.
 - The earlier polish review verified the original patrons and routed fishing rewards to Angle and Fishman.
 - The polish review verified playback of all three original tracks and the menu, settings, pour, pickup, and payout clips in Unity. The pour loop stopped on release.
@@ -31,12 +31,12 @@ Validated on December 4, 2026 with Unity **6000.5.10f1**.
 - The tracked-tool review repeated fruit cutting and ice shaving with the new 3D knife and shaver. Hovering or flipping the knife registered no cuts. The valid strokes granted both lemon garnishes and an ice ball.
 - In the shaker's XR input path, slow strokes stayed below the green zone, fast strokes overshot, and a steady rhythm filled the gold bar and applied the shaken tag.
 - Play mode renders show the original activity sprites, the bartender's guide, the 3D tools, the vertical shake meter, ingredient bands in mixed drinks, and the uniform fill after shaking.
-- The Android development build produced a 109,873,982-byte `TipsyXR-Quest.apk` and compiled the pixel prop, guidance glow, and translucent hand shaders for the player.
+- The Android development build produced a 109,905,308-byte `TipsyXR-Quest.apk` and compiled the pixel prop, guidance glow, and translucent hand shaders for the player.
 - Package inspection verified the application ID `world.rke.tipsyxr`, version `0.1.0` (code `1`), ARM64, minimum API 32, target API 36, the VR launch category, required hand tracking with the Meta permission, and Quest 3 in the supported device list.
-- APK SHA-256 `74121614D126514AA432F9F117E62AFC620F1C33E95ABB6895B545B6E4A09A13`.
+- APK SHA-256 `7FAE3C84760CCB2C2209E221856C17DD4E9C4860ADE67E6A436BFE4C483FBC3F`.
 - The fork preserves all files inherited from `c2a7cf213cbc944cd9b19c0ea2f0d85ccf3927cc`. The separate original checkout is clean.
 
-The local APK is under `Builds/`. The new front-counter render is `Builds/Serving-Pad-Review/front-counter.png`. Earlier Unity screenshots are in `Builds/Four-Patron-Review/`, `Builds/Menu-Review/`, and `Builds/Layout-Review/`.
+The local APK is under `Builds/`. The new Unity renders are `Builds/Patron-Patience-Review/01-shark-tutorial.png` before the first serve and `Builds/Patron-Patience-Review/02-four-patrons.png` after all four regular patrons arrive. Earlier renders are in `Builds/Serving-Pad-Review/`, `Builds/Four-Patron-Review/`, `Builds/Menu-Review/`, and `Builds/Layout-Review/`.
 
 ## Quest 3 results
 
@@ -48,7 +48,7 @@ A subsequent APK rejected Passthrough because Unity’s OpenXR feature refresh p
 
 On the shaker handling build, Quest 3 diagnostics kept the shaker assigned to the same hand throughout a return pour while the glass fill rose from 54 mL to 250 mL.
 
-The four-patron and serving-pad builds installed and cold-launched on the connected Quest 3 while retaining its saved shift. The first-order, lineup, and serving-pad checks used Unity Play Mode hand simulation.
+The four-patron, serving-pad, and independent-order builds installed and cold-launched on the connected Quest 3 while retaining its saved shift. The first-order, out-of-order serving, and impatience checks used Unity Play Mode hand simulation.
 
 ## Quest device check
 
