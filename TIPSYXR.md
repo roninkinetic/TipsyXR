@@ -6,11 +6,11 @@ The upstream Godot project is preserved byte-for-byte. All implementation is add
 
 ## Current scope
 
-This is the first playable port, not the complete original campaign. It includes a meter-scale bar, the original environment and Scott artwork, independent controller grabs, finite bottles, tilt-driven pouring, a glass with visible fill, motion-based shaking, an order/serve/payout loop, all 26 recipe definitions, and the ported composition/scoring rules. A desktop interaction preview is included.
+The first playable port includes the original bar and its booth layout, Scott's animated pixel art, labelled bottles, layered shot glass, cursor and garnish sprites, and the original title art and Merchant Copy typeface. Props use the source art on view-facing planes with physical colliders for two-handed grabbing, tilt pouring, motion-based shaking, and serving. It includes all 26 recipe definitions and the ported composition and scoring rules. A desktop interaction preview is included.
 
-VR and MR share the same bar and running drink/order state. MR enables Meta's OpenXR camera subsystem, uses a transparent camera background, and hides only the enclosing room. Unsupported passthrough falls back to immersive mode with an explanatory message. The player selects a mode on launch and can switch later. The last choice is displayed, without automatically turning on passthrough.
+VR and MR share the same bar and running drink and order state. MR enables Meta's OpenXR camera subsystem, uses a transparent camera background, and hides the enclosing room. If passthrough is unavailable, the game returns to immersive mode and explains why. Both modes are available on the Bar Setup card.
 
-**Not ported yet:** the full dialogue/story flow, all customers/species behavior, shift scheduling/patience/quota, progression/shop/save migration, and physical cutting/fishing/blood/spectral minigames. Garnishes and special processing currently use clearly marked prototype finish buttons. MR placement is session-local and manually adjustable; room meshing, real-world occlusion and persistent spatial anchors are future work. Scoring carries the core drink formulas; NPC-specific modifier/payout systems remain to be ported.
+The remaining port covers the full dialogue and story, customers and species behavior, shift scheduling, progression, saves, and the physical cutting, fishing, blood, and spectral minigames. The Finishes card applies garnishes and special processing during the prototype. MR placement is adjustable for the current session. Room meshing, occlusion, and persistent spatial anchors are future work.
 
 ## Open and run
 
@@ -69,7 +69,7 @@ Enable headset Developer Mode, authorize USB debugging, and install with `adb in
 
 ## Upstream review and next milestones
 
-The original is a Godot 4.6, predominantly GDScript, fantasy bartending game. It uses camera-relative mouse dragging, forced camera motion, layered sprite vessels, screen-space UI and GPU liquid compute. Those presentation systems need Unity/XR replacements; the gameplay definitions are the main reusable source. The original bar GLB is modest in polygon count, but material splits, transparent art and liquid simulation still require device profiling. The Unity slice uses simpler vessel meshes and liquid fill instead of the original compute simulation.
+The original is a Godot 4.6 fantasy bartending game written primarily in GDScript. The Unity port keeps the 3D bar and pixel art together, with a shared stereo sprite plane per held prop and paper controls placed around the bar. The original shot-glass layers mask a pixel-stepped fill driven by drink composition. The camera follows the headset, and interaction uses tracked grips and world-space controls. Material splits, transparent art, and stereo performance still need device profiling.
 
 Next: validate the APK on Quest 3; tune reach/scale and passthrough lifecycle; port customer/dialogue/shift logic; replace prototype finish buttons with tools; port progression/saves; then profile, polish and prepare release signing. Existing Godot configuration/resource cleanup findings are recorded as migration context; no fixes were applied to the original files.
 

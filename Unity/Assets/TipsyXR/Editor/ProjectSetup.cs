@@ -150,6 +150,7 @@ namespace TipsyXR.Editor
             foreach (var guid in AssetDatabase.FindAssets("t:Texture2D", new[] { "Assets/TipsyXR/Resources/Upstream" }))
             {
                 var path = AssetDatabase.GUIDToAssetPath(guid);
+                if (PixelArtImport.IsPixelArt(path)) continue;
                 var importer = (TextureImporter)AssetImporter.GetAtPath(path);
                 importer.maxTextureSize = 1024;
                 importer.textureCompression = TextureImporterCompression.Compressed;
@@ -219,6 +220,35 @@ namespace TipsyXR.Editor
             if (report.summary.result != BuildResult.Succeeded)
                 throw new BuildFailedException("TipsyXR Android build failed: " + report.summary.result);
             Debug.Log("TipsyXR: APK built: " + Path.GetFullPath("Builds/TipsyXR-Quest.apk"));
+        }
+    }
+
+    sealed class PixelArtImport : AssetPostprocessor
+    {
+        const string PixelArtDirectory = "Assets/TipsyXR/Resources/Upstream/Pixel/";
+
+        internal static bool IsPixelArt(string path) =>
+            path.StartsWith(PixelArtDirectory, StringComparison.Ordinal) &&
+            path.EndsWith(".png", StringComparison.OrdinalIgnoreCase);
+
+        void OnPreprocessTexture()
+        {
+            if (!IsPixelArt(assetPath)) return;
+
+            var importer = (TextureImporter)assetImporter;
+            bool isRoomTexture = assetPath.StartsWith(PixelArtDirectory + "Environment/", StringComparison.Ordinal);
+            importer.textureType = TextureImporterType.Default;
+            importer.sRGBTexture = true;
+            importer.alphaSource = isRoomTexture ? TextureImporterAlphaSource.None : TextureImporterAlphaSource.FromInput;
+            importer.alphaIsTransparency = !isRoomTexture;
+            importer.npotScale = TextureImporterNPOTScale.None;
+            importer.maxTextureSize = 4096;
+            importer.filterMode = FilterMode.Point;
+            importer.mipmapEnabled = false;
+            importer.wrapMode = isRoomTexture ? TextureWrapMode.Repeat : TextureWrapMode.Clamp;
+            importer.textureCompression = TextureImporterCompression.Uncompressed;
+            // Sprites may be trimmed to their original opaque bounds at runtime.
+            importer.isReadable = !isRoomTexture;
         }
     }
 }

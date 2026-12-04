@@ -13,7 +13,7 @@ namespace TipsyXR.Gameplay
         public int Cash { get; private set; }
         public ScoreResult LastResult { get; private set; }
         public event Action<ScoreResult> OrderServed;
-        string feedback = "Grip a bottle, tilt over the glass, then release the glass on SERVE.";
+        string feedback = "Tilt to pour. Release on SERVE.";
 
         void Start() { if (CurrentRecipe == null) StartGinTutorial(); else RefreshDisplay(); }
 
@@ -51,7 +51,7 @@ namespace TipsyXR.Gameplay
                 ServedCount++;
                 int payout = 10 + Mathf.RoundToInt(5f * LastResult.Score);
                 Cash += payout;
-                feedback = $"Served! Score {LastResult.Score * 100f:0}/100  +${payout}\nMake another, or choose a recipe.";
+                feedback = $"Served! {LastResult.Score * 100f:0}/100  +${payout}";
                 vessel.ClearDrink();
                 vessel.Grab.ResetHome();
             }
@@ -65,7 +65,7 @@ namespace TipsyXR.Gameplay
         {
             if (!Display || CurrentRecipe == null) return;
             var text = new StringBuilder();
-            text.Append("ORDER: ").Append(CurrentRecipe.DisplayName).Append('\n');
+            text.Append(CurrentRecipe.DisplayName).Append('\n');
             float total = 0f;
             foreach (var ingredient in CurrentRecipe.Ingredients) total += ingredient.Value;
             foreach (var ingredient in CurrentRecipe.Ingredients)
@@ -75,7 +75,7 @@ namespace TipsyXR.Gameplay
             foreach (var garnish in CurrentRecipe.Garnishes) text.Append("  + ").Append(garnish);
             foreach (var tag in CurrentRecipe.ProcessingTags) text.Append("  ").Append(tag);
             text.Append("\n\n").Append(feedback).Append("\nServed: ").Append(ServedCount).Append("  Cash: $").Append(Cash);
-            Display.text = WrapForBoard(text.ToString(), 50);
+            Display.text = WrapForBoard(text.ToString(), 38);
         }
 
         static string WrapForBoard(string value, int columns)
@@ -108,7 +108,7 @@ namespace TipsyXR.Gameplay
             int currentIndex = -1;
             for (int i = 0; i < RecipeCatalog.All.Count; i++)
                 if (RecipeCatalog.All[i].Id == CurrentRecipe?.Id) { currentIndex = i; break; }
-            feedback = "New order. Prepare the ratios shown, then release the glass on SERVE.";
+            feedback = "Match the recipe. Release on SERVE.";
             SetRecipe(RecipeCatalog.All[(currentIndex + 1) % RecipeCatalog.All.Count]);
         }
     }

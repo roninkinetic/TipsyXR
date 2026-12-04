@@ -18,7 +18,7 @@ Shader "TipsyXR/WorldText"
         {
             Name "WorldText"
             Tags { "LightMode"="UniversalForward" }
-            Blend SrcAlpha OneMinusSrcAlpha
+            Blend SrcAlpha OneMinusSrcAlpha, One OneMinusSrcAlpha
             ZWrite Off
             Cull Off
 

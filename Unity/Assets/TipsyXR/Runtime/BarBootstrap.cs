@@ -2,6 +2,7 @@ using System;
 using TipsyXR.Domain;
 using TipsyXR.Gameplay;
 using TipsyXR.Interaction;
+using TipsyXR.Presentation;
 using TipsyXR.UI;
 using TipsyXR.XR;
 using Unity.XR.CoreUtils;
@@ -24,7 +25,12 @@ namespace TipsyXR
         bool built;
         TextMesh status;
         int recipeIndex = -1;
-        Material wood, brass, dark, mint, cream;
+        Material wood, brass, dark, cream, wheat, paperEdge, spriteMaterial;
+
+        static readonly Color Ink = new Color32(30, 26, 22, 255);
+        static readonly Color Paper = new Color32(250, 245, 228, 255);
+        static readonly Color Gold = new Color32(224, 179, 84, 255);
+        const string Art = "Upstream/Pixel/";
         Font worldFont;
         Material worldFontMaterial;
         bool fontTextureSubscribed;
@@ -38,11 +44,13 @@ namespace TipsyXR
             Application.targetFrameRate = 72;
             QualitySettings.vSyncCount = 0;
             Physics.gravity = new Vector3(0, -9.81f, 0);
-            wood = Material("Oiled walnut", new Color(.17f, .075f, .035f));
-            brass = Material("Brass", new Color(.65f, .42f, .12f), .65f);
-            dark = Material("Ink", new Color(.025f, .045f, .05f));
-            mint = Material("Mint", new Color(.28f, .8f, .62f));
-            cream = Material("Paper", new Color(.95f, .89f, .72f));
+            wood = Material("Original counter grain", new Color32(219, 189, 151, 255), Resources.Load<Texture2D>(Art + "Environment/Counter"));
+            brass = Material("Antique brass", Gold);
+            dark = Material("Ink", Ink);
+            Texture2D paper = Resources.Load<Texture2D>("Upstream/Paper");
+            cream = Material("Receipt paper", Paper, paper);
+            wheat = Material("Kraft paper", new Color32(239, 230, 208, 255), paper);
+            paperEdge = Material("Paper edge ink", new Color32(93, 66, 44, 255));
 
             var rig = Child("XR Origin", transform);
             rig.gameObject.SetActive(false);
@@ -71,15 +79,14 @@ namespace TipsyXR
 
             BarRoot = Child("Shared bar - survives mode switches", transform);
             var shell = Child("Immersive room only", BarRoot);
-            BuildRoom(shell);
+            BarEnvironment.Build(shell);
             BuildStation(BarRoot);
 
             Modes = gameObject.AddComponent<ExperienceModeController>();
             Modes.Configure(HeadCamera, arCamera, shell.gameObject, BarRoot);
             BuildMenu(BarRoot);
             Modes.StatusChanged += message => status.text = Wrap(message, 62);
-            status.text = "Choose your experience below.\n" +
-                (Modes.PreferredMode == ExperienceMode.Passthrough ? "Last choice: Mixed Reality" : "Last choice: Immersive VR");
+            status.text = string.Empty;
 
             // A preview adapter uses the same semantic hand and drink APIs as XR.
             var simulator = gameObject.AddComponent<DesktopBarSimulator>();
@@ -92,8 +99,6 @@ namespace TipsyXR
         XRHand Hand(Transform trackingSpace, XRNode node, Color color)
         {
             var hand = Child(node.ToString(), trackingSpace);
-            var visual = Shape("Controller", PrimitiveType.Sphere, hand, Vector3.zero,
-                Vector3.one * .07f, Material(node + " tint", color), false);
             var pointer = Child("Pointer", hand).gameObject.AddComponent<LineRenderer>();
             pointer.positionCount = 2;
             pointer.startWidth = .0035f;
@@ -105,49 +110,14 @@ namespace TipsyXR
             controller.TrackingOrigin = trackingSpace;
             controller.Pointer = pointer;
             controller.GrabRadius = .15f;
-            return controller;
-        }
-
-        void BuildRoom(Transform shell)
-        {
-            var upstream = Resources.Load<GameObject>("Upstream/bar");
-            if (upstream != null)
+            // The authored cursor appears at the tracked hand while it points.
+            var sprite = PixelArt(hand, "Tracked sprite hand", Art + "UI/Hand", new Vector3(0, -.012f, .03f), .085f, .085f);
+            if (sprite)
             {
-                var room = Instantiate(upstream, shell);
-                room.name = "Original bar art (static conversion)";
-                room.transform.localPosition = Vector3.zero;
-                room.transform.localScale = Vector3.one * .72f;
-                foreach (var renderer in room.GetComponentsInChildren<Renderer>())
-                {
-                    var materials = renderer.sharedMaterials;
-                    for (int i = 0; i < materials.Length; i++)
-                    {
-                        var old = materials[i];
-                        var replacement = new Material(Shader.Find("Universal Render Pipeline/Lit"));
-                        replacement.name = old ? old.name : "Bar";
-                        replacement.color = old ? old.color : Color.gray;
-                        replacement.mainTexture = Texture2D.whiteTexture;
-                        if (old && old.mainTexture) replacement.mainTexture = old.mainTexture;
-                        materials[i] = replacement;
-                    }
-                    renderer.sharedMaterials = materials;
-                }
+                sprite.flipX = node == XRNode.LeftHand;
+                sprite.gameObject.AddComponent<CursorArt>().Bind(controller, HeadCamera);
             }
-            Shape("Floor", PrimitiveType.Cube, shell, new Vector3(0, -.06f, 1), new Vector3(8, .1f, 8), dark);
-            Shape("Back wall", PrimitiveType.Cube, shell, new Vector3(0, 1.8f, 4.6f), new Vector3(8, 3.6f, .15f), wood);
-            var light = Child("Warm room light", shell).gameObject.AddComponent<Light>();
-            light.type = LightType.Directional;
-            light.color = new Color(1, .87f, .68f);
-            light.intensity = 1.2f;
-            light.transform.localRotation = Quaternion.Euler(45, -25, 0);
-            light.shadows = LightShadows.None;
-            // Shared task lighting stays on when the room is hidden in passthrough.
-            var taskLight = Child("Bar task light", BarRoot).gameObject.AddComponent<Light>();
-            taskLight.type = LightType.Directional;
-            taskLight.color = new Color(.75f, .9f, 1);
-            taskLight.intensity = .6f;
-            taskLight.transform.localRotation = Quaternion.Euler(65, 150, 0);
-            RenderSettings.ambientLight = new Color(.35f, .35f, .35f);
+            return controller;
         }
 
         void BuildStation(Transform root)
@@ -156,7 +126,6 @@ namespace TipsyXR
             Shape("Brass counter edge", PrimitiveType.Cube, root, new Vector3(0, .90f, .45f), new Vector3(2.5f, .012f, .018f), brass);
             Shape("Left leg", PrimitiveType.Cube, root, new Vector3(-1.08f, .39f, .8f), new Vector3(.1f, .78f, .6f), dark);
             Shape("Right leg", PrimitiveType.Cube, root, new Vector3(1.08f, .39f, .8f), new Vector3(.1f, .78f, .6f), dark);
-            Shape("Work mat", PrimitiveType.Cube, root, new Vector3(0, .907f, .7f), new Vector3(.68f, .015f, .4f), dark);
 
             var glassObject = Child("Glass", root);
             glassObject.localPosition = new Vector3(0, 1.02f, .64f);
@@ -167,17 +136,13 @@ namespace TipsyXR
             grab.Body.mass = .25f;
             grab.Body.interpolation = RigidbodyInterpolation.Interpolate;
             grab.Body.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
-            Shape("Glass base", PrimitiveType.Cylinder, glassObject, new Vector3(0, -.09f, 0), new Vector3(.12f, .012f, .12f), brass, false);
-            // Open-top ring mesh provides real depth rather than a camera-facing sprite.
-            var walls = Child("Glass walls", glassObject).gameObject;
-            walls.AddComponent<MeshFilter>().sharedMesh = CupMesh(.06f, .052f, .2f);
-            walls.AddComponent<MeshRenderer>().sharedMaterial = Material("Ceramic", new Color(.7f, .86f, .83f));
-            var fill = Shape("Liquid", PrimitiveType.Cylinder, glassObject, new Vector3(0, -.005f, 0), new Vector3(.101f, .083f, .101f), mint, false);
             var mouth = Child("Mouth", glassObject);
             mouth.localPosition = new Vector3(0, .10f, 0);
             Glass = glassObject.gameObject.AddComponent<DrinkVessel>();
-            Glass.Initialize(250, "shot", fill.transform, mouth);
+            Glass.Initialize(250, "shot", mouth: mouth);
             Glass.MouthRadius = .056f;
+            if (!PixelProp.AddShotGlass(glassObject, HeadCamera, Glass, .182f, .2f, Vector3.zero))
+                Debug.LogWarning("TipsyXR shot glass art is missing.");
             glassObject.gameObject.AddComponent<ShakeGesture>();
             grab.CaptureHome();
 
@@ -188,27 +153,29 @@ namespace TipsyXR
                 Bottle(root, ingredients[i], new Vector3(x, 1.06f, .86f));
             }
 
-            var orderBoard = Child("Order board", root);
-            orderBoard.localPosition = new Vector3(0, 1.5f, 1.35f);
-            Shape("Paper", PrimitiveType.Cube, orderBoard, Vector3.zero, new Vector3(1.2f, .55f, .03f), cream, false);
+            var orderBoard = Child("Order ticket", root);
+            orderBoard.localPosition = new Vector3(.48f, 1.49f, 1.29f);
+            orderBoard.localRotation = Quaternion.Euler(0, -11, 0);
+            Card(orderBoard, "Order ticket paper", new Vector2(.55f, .40f), cream);
+            Text("Ticket title", orderBoard, new Vector3(0, .153f, -.017f), "ORDER TICKET", .052f, Ink);
+            Shape("Ticket rule", PrimitiveType.Cube, orderBoard, new Vector3(0, .118f, -.013f), new Vector3(.45f, .002f, .001f), paperEdge, false);
+            PixelArt(orderBoard, "Tip coin", Art + "UI/Coin", new Vector3(.205f, -.140f, -.02f), .063f, .063f);
             Orders = gameObject.AddComponent<OrderManager>();
-            Orders.Display = Text("Order", orderBoard, new Vector3(-.55f, .22f, -.025f), "", .027f, new Color(.04f, .075f, .08f), TextAnchor.UpperLeft);
+            Orders.Display = Text("Order", orderBoard, new Vector3(-.226f, .090f, -.019f), "", .034f, Ink, TextAnchor.UpperLeft);
             Orders.StartGinTutorial();
 
-            var serve = Shape("Serve zone", PrimitiveType.Cube, root, new Vector3(.38f, .94f, .64f), new Vector3(.24f, .07f, .23f), mint);
+            var serve = Shape("Serve zone", PrimitiveType.Cube, root, new Vector3(.38f, .94f, .64f), new Vector3(.24f, .07f, .23f), wheat);
+            serve.GetComponent<Renderer>().enabled = false;
             var zone = serve.AddComponent<ServeZone>();
             zone.Orders = Orders;
-            Text("Serve label", root, new Vector3(.38f, .993f, .58f), "SERVE", .024f, Color.white).transform.localRotation = Quaternion.Euler(75, 0, 0);
-            var scottTexture = Resources.Load<Texture2D>("Upstream/Scott");
-            if (scottTexture)
-            {
-                var customer = Child("Scott - upstream artwork", root);
-                customer.localPosition = new Vector3(-.9f, 1.48f, 1.8f);
-                var sprite = customer.gameObject.AddComponent<SpriteRenderer>();
-                sprite.sprite = Sprite.Create(scottTexture, new Rect(0, 0, scottTexture.width, scottTexture.height), new Vector2(.5f, .5f), scottTexture.height / .85f);
-                sprite.sharedMaterial = new Material(Shader.Find("Universal Render Pipeline/2D/Sprite-Unlit-Default") ?? Shader.Find("Sprites/Default"));
-                customer.localRotation = Quaternion.Euler(0, 180, 0);
-            }
+            var coaster = Child("Serving ticket", root);
+            coaster.localPosition = new Vector3(.38f, .911f, .64f);
+            coaster.localRotation = Quaternion.Euler(90, 0, 0);
+            Card(coaster, "Serving paper", new Vector2(.23f, .205f), wheat);
+            Text("Serve label", coaster, new Vector3(0, -.028f, -.014f), "SERVE", .050f, Ink);
+            PixelArt(coaster, "Serve arrow", Art + "UI/Green_Arrow", new Vector3(0, .04f, -.018f), .041f, .048f);
+            var customer = PixelArt(root, "Scott", Art + "NPC/Scott", new Vector3(-.10f, 1.47f, 1.44f), .75f, .82f);
+            if (customer) customer.gameObject.AddComponent<ScottArt>().Bind(customer, Orders);
         }
 
         void Bottle(Transform parent, string id, Vector3 position)
@@ -216,7 +183,6 @@ namespace TipsyXR
             var bottle = Child(id + " bottle", parent);
             bottle.localPosition = position;
             var color = DrinkVessel.IngredientColor(id);
-            var material = Material(id, color * .65f + new Color(.03f, .03f, .03f));
             var collider = bottle.gameObject.AddComponent<BoxCollider>();
             collider.size = new Vector3(.086f, .28f, .086f);
             var grab = bottle.gameObject.AddComponent<Grabbable>();
@@ -224,11 +190,10 @@ namespace TipsyXR
             grab.Body.centerOfMass = new Vector3(0, -.05f, 0);
             grab.Body.interpolation = RigidbodyInterpolation.Interpolate;
             grab.Body.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
-            Shape("Body", PrimitiveType.Cylinder, bottle, Vector3.zero, new Vector3(.08f, .105f, .08f), material, false);
-            Shape("Neck", PrimitiveType.Cylinder, bottle, new Vector3(0, .13f, 0), new Vector3(.035f, .04f, .035f), brass, false);
-            var label = Text("Label", bottle, new Vector3(0, 0, -.043f), id.ToUpperInvariant(), .013f, Color.white);
             var spout = Child("Spout", bottle);
             spout.localPosition = new Vector3(0, .18f, 0);
+            if (!PixelProp.AddBottle(bottle, HeadCamera, id, .135f, .29f, new Vector3(0, .01f, 0), spout))
+                Debug.LogWarning("Missing TipsyXR bottle art: " + id);
             var pour = bottle.gameObject.AddComponent<PourBottle>();
             pour.IngredientId = id;
             pour.Spout = spout;
@@ -238,44 +203,81 @@ namespace TipsyXR
 
         void BuildMenu(Transform root)
         {
-            var panel = Child("Experience controls", root);
-            panel.localPosition = new Vector3(-.83f, 1.4f, .9f);
-            Shape("Panel", PrimitiveType.Cube, panel, Vector3.zero, new Vector3(.58f, .71f, .035f), dark, false);
-            Text("Brand", panel, new Vector3(0, .27f, -.024f), "TIPSY / XR", .035f, new Color(.95f, .8f, .43f));
-            Button(panel, "IMMERSIVE VR", new Vector3(0, .16f, -.035f), () => Modes.SetMode(ExperienceMode.Immersive));
-            Button(panel, "MIXED REALITY", new Vector3(0, .065f, -.035f), () => Modes.SetMode(ExperienceMode.Passthrough));
-            Button(panel, "PLACE BAR HERE", new Vector3(0, -.03f, -.035f), Recenter);
-            Button(panel, "LOWER", new Vector3(-.135f, -.125f, -.035f), () => AdjustHeight(-.05f), .24f);
-            Button(panel, "RAISE", new Vector3(.135f, -.125f, -.035f), () => AdjustHeight(.05f), .24f);
-            Button(panel, "RESET DRINK", new Vector3(0, -.22f, -.035f), ResetStation);
-            status = Text("Status", root, new Vector3(0, 2.02f, 1.4f), "", .023f, Color.white);
-            Text("Title", root, new Vector3(0, 2.2f, 1.6f), "TIPSY XR", .07f, new Color(.97f, .8f, .46f));
-            Text("Instructions", root, new Vector3(0, 1.12f, .39f),
-                "GRIP: hold / TILT: pour / TRIGGER: select\nDesktop: drag LMB / hold T: tilt / wheel: reach / RMB: look", .015f, Color.white);
-            Button(root, "NEXT RECIPE", new Vector3(.9f, 1.75f, .9f), NextRecipe, .61f);
-            Text("Finish shortcuts heading", root, new Vector3(.9f, 1.86f, .9f),
-                "PROTOTYPE FINISH SHORTCUTS", .019f, Color.white);
-            Button(root, "ICE ON / OFF", new Vector3(.735f, 1.63f, .9f), () =>
+            var brand = PixelArt(root, "Original title sign", Art + "UI/Game_Title_Asset",
+                new Vector3(-.78f, 1.87f, 1.45f), .58f, .34f);
+            if (brand) brand.transform.localRotation = Quaternion.Euler(0, 15, 0);
+
+            var panel = Child("Shift card", root);
+            panel.localPosition = new Vector3(-.74f, 1.38f, 1.19f);
+            panel.localRotation = Quaternion.Euler(0, 16, 0);
+            Card(panel, "Shift card paper", new Vector2(.43f, .41f), cream);
+            Text("Shift label", panel, new Vector3(0, .164f, -.017f), "BAR SETUP", .045f, Ink);
+            Button(panel, "IMMERSIVE VR", new Vector3(0, .087f, -.02f), () => Modes.SetMode(ExperienceMode.Immersive), .354f, .066f);
+            Button(panel, "PASSTHROUGH", new Vector3(0, .008f, -.02f), () => Modes.SetMode(ExperienceMode.Passthrough), .354f, .066f);
+            Button(panel, "PLACE BAR", new Vector3(0, -.071f, -.02f), Recenter, .354f, .066f);
+            Button(panel, "LOWER", new Vector3(-.093f, -.15f, -.02f), () => AdjustHeight(-.05f), .168f, .058f);
+            Button(panel, "RAISE", new Vector3(.093f, -.15f, -.02f), () => AdjustHeight(.05f), .168f, .058f);
+
+            status = Text("Bar status", root, new Vector3(0, 2.06f, 1.50f), "", .040f, Paper);
+            var instruction = Application.isMobilePlatform
+                ? "Grip to grab  /  Tilt to pour  /  Trigger to select"
+                : "Drag to grab  /  Hold T to pour  /  Click to select";
+            Text("Instructions", root, new Vector3(-.24f, .895f, .417f), instruction, .026f, Paper);
+
+            var actions = Child("Bar tools tabs", root);
+            actions.localPosition = new Vector3(.92f, 1.29f, 1.13f);
+            actions.localRotation = Quaternion.Euler(0, -19, 0);
+            Card(actions, "Bar tools card", new Vector2(.31f, .29f), cream);
+            Text("Tools title", actions, new Vector3(0, .104f, -.016f), "BAR TOOLS", .037f, Ink);
+            Button(actions, "NEXT RECIPE", new Vector3(0, .045f, -.02f), NextRecipe, .265f, .054f);
+            Button(actions, "RESET DRINK", new Vector3(0, -.019f, -.02f), ResetStation, .265f, .054f);
+            var drawer = BuildGarnishCard(root);
+            Button(actions, "FINISHES", new Vector3(0, -.083f, -.02f), () => drawer.SetActive(!drawer.activeSelf), .265f, .054f);
+        }
+
+        GameObject BuildGarnishCard(Transform root)
+        {
+            var tray = Child("Finish controls", root);
+            tray.localPosition = new Vector3(.91f, 1.71f, 1.14f);
+            tray.localRotation = Quaternion.Euler(0, -19, 0);
+            Card(tray, "Finish card paper", new Vector2(.43f, .45f), cream);
+            Text("Finish title", tray, new Vector3(0, .184f, -.018f), "DRINK FINISHES", .03f, Ink);
+
+            Garnish(tray, "CHERRY", "cherry", 0, 0);
+            Garnish(tray, "OLIVE", "olive", 1, 0);
+            Garnish(tray, "HERB", "herb", 0, 1);
+            Garnish(tray, "LEMON", "lemon_whole", 1, 1);
+            Garnish(tray, "HALF", "lemon_half", 0, 2);
+            Garnish(tray, "SLICE", "lemon_sliced", 1, 2);
+            Garnish(tray, "ICE BALL", "ice_ball", 0, 3);
+            FinishButton(tray, "ICE", "ice", 1, 3, () =>
             {
                 Glass.Mix.HasIce = !Glass.Mix.HasIce;
-                FinishMessage("Ice " + (Glass.Mix.HasIce ? "added" : "removed"));
-            }, .30f);
-            Button(root, "SHAKEN", new Vector3(1.065f, 1.63f, .9f), () => AddProcessing("shaken"), .30f);
-            Button(root, "+ CHERRY", new Vector3(.735f, 1.52f, .9f), () => AddGarnish("cherry"), .30f);
-            Button(root, "+ OLIVE", new Vector3(1.065f, 1.52f, .9f), () => AddGarnish("olive"), .30f);
-            Button(root, "+ LEMON HALF", new Vector3(.735f, 1.41f, .9f), () => AddGarnish("lemon_half"), .30f);
-            Button(root, "+ LEMON SLICE", new Vector3(1.065f, 1.41f, .9f), () => AddGarnish("lemon_sliced"), .30f);
-            Button(root, "+ HERB", new Vector3(.735f, 1.30f, .9f), () => AddGarnish("herb"), .30f);
-            Button(root, "+ LEMON WHOLE", new Vector3(1.065f, 1.30f, .9f), () => AddGarnish("lemon_whole"), .30f);
-            Button(root, "+ ICE BALL", new Vector3(.735f, 1.19f, .9f), () => AddGarnish("ice_ball"), .30f);
-            Button(root, "SPECTRAL", new Vector3(1.065f, 1.19f, .9f), () => AddProcessing("spectral"), .30f);
-            Button(root, "CLEAR FINISHES", new Vector3(.9f, 1.08f, .9f), () =>
+                FinishMessage(Glass.Mix.HasIce ? "Ice added" : "Ice removed");
+            });
+            FinishButton(tray, "SHAKE", "shaker", 0, 4, () => AddProcessing("shaken"));
+            FinishButton(tray, "SPECTRAL", null, 1, 4, () => AddProcessing("spectral"));
+            Button(tray, "CLEAR FINISHES", new Vector3(0, -.171f, -.02f), () =>
             {
                 Glass.Mix.Garnishes.Clear();
                 Glass.Mix.ProcessingTags.Clear();
                 Glass.Mix.HasIce = false;
-                FinishMessage("Finishes cleared; liquids retained");
-            }, .61f);
+                FinishMessage("Finishes cleared");
+            }, .37f, .048f);
+            tray.gameObject.SetActive(false);
+            return tray.gameObject;
+        }
+
+        void Garnish(Transform tray, string label, string id, int column, int row) =>
+            FinishButton(tray, label, id, column, row, () => AddGarnish(id));
+
+        void FinishButton(Transform tray, string label, string artName, int column, int row, Action action)
+        {
+            var position = new Vector3(column == 0 ? -.095f : .095f, .126f - .057f * row, -.02f);
+            var button = Button(tray, label, position, action, .177f, .049f);
+            if (artName == null) return;
+            PixelArt(button.transform, artName, Art + "Garnishes/" + artName, new Vector3(-.066f, 0, -.011f), .032f, .032f);
+            button.label.transform.localPosition += Vector3.right * .014f;
         }
 
         void AddGarnish(string id)
@@ -293,7 +295,7 @@ namespace TipsyXR
 
         void FinishMessage(string message)
         {
-            status.text = "Prototype finish shortcut: " + message + ".\nPhysical garnish and tool minigames are not ported yet.";
+            status.text = message;
         }
 
         void NextRecipe()
@@ -333,15 +335,37 @@ namespace TipsyXR
             foreach (var item in BarRoot.GetComponentsInChildren<Grabbable>()) item.ResetHome();
         }
 
-        WorldButton Button(Transform parent, string title, Vector3 position, Action action, float width = .51f)
+        WorldButton Button(Transform parent, string title, Vector3 position, Action action, float width, float height)
         {
-            var buttonObject = Shape(title, PrimitiveType.Cube, parent, position, new Vector3(width, .075f, .025f), mint);
-            // Keep text dimensions independent of the scaled collider mesh.
-            var label = Text(title + " text", parent, position + new Vector3(0, 0, -.018f), title, .021f, new Color(.02f, .08f, .065f));
-            var button = buttonObject.AddComponent<WorldButton>();
-            button.label = label;
+            var face = Child(title, parent);
+            face.localPosition = position;
+            var collider = face.gameObject.AddComponent<BoxCollider>();
+            collider.size = new Vector3(width, height, .016f);
+            Card(face, "Button paper", new Vector2(width, height), wheat, .004f);
+            var button = face.gameObject.AddComponent<WorldButton>();
+            button.label = Text(title + " label", face, new Vector3(0, 0, -.013f), title, Mathf.Min(.043f, height * .73f), Ink);
             button.onSelected = action;
             return button;
+        }
+
+        void Card(Transform root, string name, Vector2 size, Material paper, float border = .009f)
+        {
+            Shape(name + " edge", PrimitiveType.Cube, root, Vector3.zero, new Vector3(size.x, size.y, .011f), paperEdge, false);
+            Shape(name, PrimitiveType.Cube, root, new Vector3(0, 0, -.006f), new Vector3(size.x - border * 2, size.y - border * 2, .002f), paper, false);
+        }
+
+        SpriteRenderer PixelArt(Transform parent, string name, string path, Vector3 position, float width, float height)
+        {
+            var texture = Resources.Load<Texture2D>(path);
+            if (!texture) return null;
+            var crop = PixelPresentation.VisibleRect(texture);
+            var art = Child(name, parent);
+            art.localPosition = position;
+            var renderer = art.gameObject.AddComponent<SpriteRenderer>();
+            renderer.sprite = Sprite.Create(texture, crop, new Vector2(.5f, .5f), Mathf.Max(crop.width / width, crop.height / height));
+            if (!spriteMaterial) spriteMaterial = new Material(Shader.Find("Universal Render Pipeline/2D/Sprite-Unlit-Default"));
+            renderer.sharedMaterial = spriteMaterial;
+            return renderer;
         }
 
         static Transform Child(string name, Transform parent)
@@ -386,7 +410,8 @@ namespace TipsyXR
 
         void EnsureWorldFont()
         {
-            if (!worldFont) worldFont = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            if (!worldFont)
+                worldFont = Resources.Load<Font>(Art + "Fonts/Merchant Copy") ?? Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
             if (!worldFontMaterial)
             {
                 var shader = Shader.Find("TipsyXR/WorldText");
@@ -424,13 +449,15 @@ namespace TipsyXR
                 else DestroyImmediate(worldFontMaterial);
                 worldFontMaterial = null;
             }
+            if (spriteMaterial) Destroy(spriteMaterial);
         }
 
-        static Material Material(string name, Color color, float metallic = 0)
+        static Material Material(string name, Color color, Texture2D texture = null)
         {
             var material = new Material(Shader.Find("TipsyXR/StationColor"));
             material.name = name;
             material.color = color;
+            material.mainTexture = texture ? texture : Texture2D.whiteTexture;
             return material;
         }
 
@@ -441,29 +468,6 @@ namespace TipsyXR
             material.color = color;
             material.mainTexture = Texture2D.whiteTexture;
             return material;
-        }
-
-        static Mesh CupMesh(float outer, float inner, float height)
-        {
-            const int segments = 24;
-            var vertices = new Vector3[segments * 4];
-            var triangles = new int[segments * 18];
-            for (int i = 0; i < segments; i++)
-            {
-                float angle = i * Mathf.PI * 2 / segments;
-                var direction = new Vector3(Mathf.Cos(angle), 0, Mathf.Sin(angle));
-                vertices[i * 4] = direction * outer - Vector3.up * height / 2;
-                vertices[i * 4 + 1] = direction * outer + Vector3.up * height / 2;
-                vertices[i * 4 + 2] = direction * inner + Vector3.up * height / 2;
-                vertices[i * 4 + 3] = direction * inner - Vector3.up * height / 2;
-                int a = i * 4, b = ((i + 1) % segments) * 4, t = i * 18;
-                int[] face = { a, a + 1, b + 1, a, b + 1, b, a + 1, a + 2, b + 2, a + 1, b + 2, b + 1, a + 2, a + 3, b + 3, a + 2, b + 3, b + 2 };
-                Array.Copy(face, 0, triangles, t, face.Length);
-            }
-            var mesh = new Mesh { name = "Low polygon open glass", vertices = vertices, triangles = triangles };
-            mesh.RecalculateNormals();
-            mesh.RecalculateBounds();
-            return mesh;
         }
 
         static string Wrap(string text, int width)
