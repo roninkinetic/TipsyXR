@@ -25,7 +25,6 @@ namespace TipsyXR
         bool built;
         TextMesh status;
         PourBottle ginBottle, bloodBottle;
-        SpriteRenderer scott;
         Material wood, brass, dark, cream, wheat, paperEdge, spriteMaterial;
 
         static readonly Color Ink = new Color32(30, 26, 22, 255);
@@ -45,6 +44,7 @@ namespace TipsyXR
             Application.targetFrameRate = 72;
             QualitySettings.vSyncCount = 0;
             Physics.gravity = new Vector3(0, -9.81f, 0);
+            audio = gameObject.AddComponent<BarAudio>();
             wood = Material("Original counter grain", new Color32(219, 189, 151, 255), Resources.Load<Texture2D>(Art + "Environment/Counter"));
             brass = Material("Antique brass", Gold);
             dark = Material("Ink", Ink);
@@ -88,6 +88,7 @@ namespace TipsyXR
             BuildOnboarding(BarRoot);
             BuildActivityStation(BarRoot);
             BuildMenu(BarRoot);
+            BuildShift(BarRoot);
             Modes.StatusChanged += message => status.text = Wrap(message, 62);
             status.text = string.Empty;
 
@@ -159,25 +160,27 @@ namespace TipsyXR
             orderBoard.localPosition = new Vector3(.48f, 1.49f, 1.29f);
             orderBoard.localRotation = Quaternion.Euler(0, -11, 0);
             Card(orderBoard, "Order ticket paper", new Vector2(.55f, .40f), cream);
-            Text("Ticket title", orderBoard, new Vector3(0, .153f, -.017f), "ORDER TICKET", .052f, Ink);
+            Text("Ticket title", orderBoard, new Vector3(-.051f, .153f, -.017f), "ORDER TICKET", .052f, Ink);
             Shape("Ticket rule", PrimitiveType.Cube, orderBoard, new Vector3(0, .118f, -.013f), new Vector3(.45f, .002f, .001f), paperEdge, false);
             PixelArt(orderBoard, "Tip coin", Art + "UI/Coin", new Vector3(.205f, -.140f, -.02f), .063f, .063f);
             Orders = gameObject.AddComponent<OrderManager>();
             Orders.Display = Text("Order", orderBoard, new Vector3(-.226f, .090f, -.019f), "", .034f, Ink, TextAnchor.UpperLeft);
+            Orders.PatronDisplay = Text("Patron name", orderBoard, new Vector3(.178f, .151f, -.019f), "", .038f, Ink);
             Orders.StartGinTutorial();
 
             var serve = Shape("Serve zone", PrimitiveType.Cube, root, new Vector3(.38f, .94f, .64f), new Vector3(.24f, .07f, .23f), wheat);
             serve.GetComponent<Renderer>().enabled = false;
             var zone = serve.AddComponent<ServeZone>();
             zone.Orders = Orders;
+            audio.WatchGlass(grab);
+            audio.WatchOrders(Orders, serve.transform);
             var coaster = Child("Serving ticket", root);
             coaster.localPosition = new Vector3(.38f, .911f, .64f);
             coaster.localRotation = Quaternion.Euler(90, 0, 0);
             Card(coaster, "Serving paper", new Vector2(.23f, .205f), wheat);
             Text("Serve label", coaster, new Vector3(0, -.028f, -.014f), "SERVE", .050f, Ink);
             PixelArt(coaster, "Serve arrow", Art + "UI/Green_Arrow", new Vector3(0, .04f, -.018f), .041f, .048f);
-            scott = PixelArt(root, "Scott", Art + "NPC/Scott", new Vector3(-.10f, 1.47f, 1.44f), .75f, .82f);
-            if (scott) scott.gameObject.AddComponent<ScottArt>().Bind(scott, Orders);
+            BuildPatron(root);
         }
 
         void Bottle(Transform parent, string id, Vector3 position)
@@ -206,6 +209,7 @@ namespace TipsyXR
                 bloodBottle = pour;
                 pour.RemainingMl = 450f;
             }
+            audio.WatchBottle(pour);
             grab.CaptureHome();
         }
 
@@ -218,16 +222,18 @@ namespace TipsyXR
             var panel = Child("Shift card", root);
             panel.localPosition = new Vector3(-.74f, 1.38f, 1.19f);
             panel.localRotation = Quaternion.Euler(0, 16, 0);
-            Card(panel, "Shift card paper", new Vector2(.43f, .41f), cream);
-            Text("Shift label", panel, new Vector3(0, .164f, -.017f), "BAR SETUP", .045f, Ink);
-            Button(panel, "IMMERSIVE VR", new Vector3(0, .087f, -.02f), () => Modes.SetMode(ExperienceMode.Immersive), .354f, .066f);
-            Button(panel, "PASSTHROUGH", new Vector3(0, .008f, -.02f), () => Modes.SetMode(ExperienceMode.Passthrough), .354f, .066f);
-            Button(panel, "PLACE BAR", new Vector3(0, -.071f, -.02f), Recenter, .354f, .066f);
-            Button(panel, "LOWER", new Vector3(-.093f, -.15f, -.02f), () => AdjustHeight(-.05f), .168f, .058f);
-            Button(panel, "RAISE", new Vector3(.093f, -.15f, -.02f), () => AdjustHeight(.05f), .168f, .058f);
+            Card(panel, "Shift card paper", new Vector2(.43f, .48f), cream);
+            Text("Shift label", panel, new Vector3(0, .197f, -.017f), "BAR SETUP", .045f, Ink);
+            Button(panel, "IMMERSIVE VR", new Vector3(0, .121f, -.02f), () => Modes.SetMode(ExperienceMode.Immersive), .354f, .066f);
+            Button(panel, "PASSTHROUGH", new Vector3(0, .042f, -.02f), () => Modes.SetMode(ExperienceMode.Passthrough), .354f, .066f);
+            Button(panel, "PLACE BAR", new Vector3(0, -.037f, -.02f), Recenter, .354f, .066f);
+            Button(panel, "LOWER", new Vector3(-.093f, -.116f, -.02f), () => AdjustHeight(-.05f), .168f, .058f);
+            Button(panel, "RAISE", new Vector3(.093f, -.116f, -.02f), () => AdjustHeight(.05f), .168f, .058f);
+            Button(panel, "AUDIO", new Vector3(0, -.194f, -.02f), ToggleAudioSettings, .354f, .057f, BarAudio.Cue.Pause);
+            BuildAudioSettings(root);
 
             status = Text("Bar status", root, new Vector3(0, 2.06f, 1.50f), "", .040f, Paper);
-            var instruction = Application.isMobilePlatform
+            var instruction = ControllerMode
                 ? "Grip to grab  /  Tilt to pour  /  Trigger to select"
                 : "Drag to grab  /  Hold T to pour  /  Click to select";
             Text("Instructions", root, new Vector3(-.24f, .895f, .417f), instruction, .026f, Paper);
@@ -237,7 +243,7 @@ namespace TipsyXR
             actions.localRotation = Quaternion.Euler(0, -19, 0);
             Card(actions, "Bar tools card", new Vector2(.31f, .43f), cream);
             Text("Tools title", actions, new Vector3(0, .169f, -.016f), "BAR TOOLS", .037f, Ink);
-            Button(actions, "NEXT ORDER", new Vector3(0, .104f, -.02f), NextRecipe, .265f, .054f);
+            nextOrderButton = Button(actions, "NEXT ORDER", new Vector3(0, .104f, -.02f), NextRecipe, .265f, .054f);
             Button(actions, "RESET DRINK", new Vector3(0, .040f, -.02f), ResetStation, .265f, .054f);
             finishDrawer = BuildGarnishCard(root);
             Button(actions, "FINISHES", new Vector3(0, -.024f, -.02f), ToggleFinishes, .265f, .054f);
@@ -317,17 +323,10 @@ namespace TipsyXR
             }
             if (patronTutorial.Visible)
             {
-                FinishMessage("Finish Scott's lesson or select Skip.");
+                FinishMessage("Finish Shark's lesson or select Skip.");
                 return;
             }
-            CancelActivity();
-            Glass.ClearDrink();
-            if (fishOrderWaiting) ServeFishOrder();
-            else
-            {
-                ShowFishPatron(false);
-                Orders.NextOrder();
-            }
+            AdvancePatron();
         }
 
         void Recenter()
@@ -363,7 +362,8 @@ namespace TipsyXR
             foreach (var item in BarRoot.GetComponentsInChildren<Grabbable>()) item.ResetHome();
         }
 
-        WorldButton Button(Transform parent, string title, Vector3 position, Action action, float width, float height)
+        WorldButton Button(Transform parent, string title, Vector3 position, Action action, float width, float height,
+            BarAudio.Cue cue = BarAudio.Cue.Click)
         {
             var face = Child(title, parent);
             face.localPosition = position;
@@ -372,7 +372,11 @@ namespace TipsyXR
             Card(face, "Button paper", new Vector2(width, height), wheat, .004f);
             var button = face.gameObject.AddComponent<WorldButton>();
             button.label = Text(title + " label", face, new Vector3(0, 0, -.013f), title, Mathf.Min(.043f, height * .73f), Ink);
-            button.onSelected = action;
+            button.onSelected = () =>
+            {
+                audio?.Play(cue);
+                action();
+            };
             return button;
         }
 

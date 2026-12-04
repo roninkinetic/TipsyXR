@@ -10,19 +10,37 @@ namespace TipsyXR.Gameplay
         const string GinTutorialId = "tutorial_gin";
 
         public TextMesh Display;
+        public TextMesh PatronDisplay;
         public RecipeDefinition CurrentRecipe { get; private set; }
         public bool IsGinTutorial => CurrentRecipe?.Id == GinTutorialId;
+        public bool CurrentOrderComplete { get; private set; }
         public int ServedCount { get; private set; }
         public int Cash { get; private set; }
         public ScoreResult LastResult { get; private set; }
+        public event Action OrderChanged;
         public event Action<ScoreResult> OrderServed;
-        string feedback = "Tilt to pour. Release on SERVE.";
+        string feedback, previousRegularRecipeId;
+
+        internal readonly struct Ticket
+        {
+            public readonly RecipeDefinition Recipe;
+            public readonly bool Complete;
+            public readonly ScoreResult Result;
+            public readonly string Feedback;
+
+            public Ticket(RecipeDefinition recipe, bool complete, ScoreResult result, string feedback)
+            {
+                Recipe = recipe;
+                Complete = complete;
+                Result = result;
+                Feedback = feedback;
+            }
+        }
 
         void Start() { if (CurrentRecipe == null) StartGinTutorial(); else RefreshDisplay(); }
 
         public void StartGinTutorial()
         {
-            feedback = "Tilt to pour. Release on SERVE.";
             var recipe = new RecipeDefinition
             {
                 Id = GinTutorialId, DisplayName = "A straight gin", IdealFillRatio = .9f
@@ -34,8 +52,26 @@ namespace TipsyXR.Gameplay
         public void SetRecipe(RecipeDefinition recipe)
         {
             if (recipe == null) throw new ArgumentNullException(nameof(recipe));
-            CurrentRecipe = recipe;
+            string instructions = recipe.Id == GinTutorialId ? "Tilt to pour. Release on SERVE." : "Match the recipe. Release on SERVE.";
+            RestoreTicket(new Ticket(recipe, false, null, instructions));
+        }
+
+        internal Ticket CaptureTicket() => new Ticket(CurrentRecipe, CurrentOrderComplete, LastResult, feedback);
+
+        internal void RestoreTicket(Ticket ticket)
+        {
+            CurrentRecipe = ticket.Recipe;
+            CurrentOrderComplete = ticket.Complete;
+            LastResult = ticket.Result;
+            feedback = ticket.Feedback;
+            if (CurrentRecipe != null && !IsGinTutorial && CurrentRecipe.Id != "fish_oil") previousRegularRecipeId = CurrentRecipe.Id;
             RefreshDisplay();
+            OrderChanged?.Invoke();
+        }
+
+        public void NamePatron(string name)
+        {
+            if (PatronDisplay) PatronDisplay.text = name;
         }
 
         public bool SetRecipe(string id)
@@ -48,10 +84,11 @@ namespace TipsyXR.Gameplay
 
         public bool Submit(DrinkVessel vessel)
         {
-            if (!vessel || vessel.Grab.IsHeld || vessel.Mix.TotalMl <= .1f || CurrentRecipe == null) return false;
+            if (!vessel || vessel.Grab.IsHeld || vessel.Mix.TotalMl <= .1f || CurrentRecipe == null || CurrentOrderComplete) return false;
             LastResult = DrinkScorer.Score(vessel.Mix, CurrentRecipe);
             if (LastResult.IsSatisfactory)
             {
+                CurrentOrderComplete = true;
                 ServedCount++;
                 int payout = 10 + Mathf.RoundToInt(5f * LastResult.Score);
                 Cash += payout;
@@ -121,14 +158,21 @@ namespace TipsyXR.Gameplay
             return output.ToString();
         }
 
-        public void NextOrder()
+        public void NextOrder(string species = null)
         {
             if (RecipeCatalog.All.Count == 0) return;
             int currentIndex = -1;
+            string previous = species != null && CurrentRecipe?.Id == "fish_oil" ? previousRegularRecipeId : CurrentRecipe?.Id;
             for (int i = 0; i < RecipeCatalog.All.Count; i++)
-                if (RecipeCatalog.All[i].Id == CurrentRecipe?.Id) { currentIndex = i; break; }
-            feedback = "Match the recipe. Release on SERVE.";
-            SetRecipe(RecipeCatalog.All[(currentIndex + 1) % RecipeCatalog.All.Count]);
+                if (RecipeCatalog.All[i].Id == previous) { currentIndex = i; break; }
+            for (int offset = 1; offset <= RecipeCatalog.All.Count; offset++)
+            {
+                var recipe = RecipeCatalog.All[(currentIndex + offset) % RecipeCatalog.All.Count];
+                if (species != null && (recipe.Id == "fish_oil" || (recipe.AllowedSpecies.Count != 0
+                    && !recipe.AllowedSpecies.Exists(value => string.Equals(value, species, StringComparison.OrdinalIgnoreCase))))) continue;
+                SetRecipe(recipe);
+                return;
+            }
         }
     }
 }

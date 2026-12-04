@@ -1,0 +1,68 @@
+{
+  "repository": "https://github.com/MHBoodram/GameDev",
+  "commit": "c2a7cf213cbc944cd9b19c0ea2f0d85ccf3927cc",
+  "files": {
+    "Music/Piano Solo 1.ogg": {
+      "source": "Audio/Music/Piano Solo 1.ogg",
+      "sha256": "0f78f604c3be368805f4c632a53f34151a5956327d25a781f0ea6b68ee6fd796"
+    },
+    "Music/Piano Saxophone.ogg": {
+      "source": "Audio/Music/Piano Saxophone.ogg",
+      "sha256": "ea289b8ff6f8abb90ba71ad2e2ba238d20f5aea94bdbcf961a48b85d359a3523"
+    },
+    "Music/ShopTheme.ogg": {
+      "source": "Audio/Music/ShopTheme.ogg",
+      "sha256": "dc865c76baedb971fee96ccdf0598dc991be21543a3d000b22f8d8517359a02e"
+    },
+    "SFX/VideoGameMenuButtonShort.wav": {
+      "source": "Audio/SFX/VideoGameMenuButtonShort.wav",
+      "sha256": "202a09801730d3ed5ed6e43481f0bd70d87c714d91e39e72c8c7592476417fee"
+    },
+    "SFX/PauseMenuSFX.wav": {
+      "source": "Audio/SFX/PauseMenuSFX.wav",
+      "sha256": "41819c4ee0b1f6d27bb0c8f84db00535a5747743eb645c8cbef62bc982476c68"
+    },
+    "SFX/842380__mihacappy__entrance_open1.wav": {
+      "source": "Audio/SFX/842380__mihacappy__entrance_open1.wav",
+      "sha256": "f62b1580b6cea271dce1b5d123d788296e352bf0e9943fb4caa30f11d21d036b"
+    },
+    "SFX/Pickupglass.wav": {
+      "source": "Audio/SFX/Pickupglass.wav",
+      "sha256": "1995325db463c4a168b7b60f070344592a3d654006fd33265b71f8deea98b94b"
+    },
+    "SFX/liquidpour.wav": {
+      "source": "Audio/SFX/liquidpour.wav",
+      "sha256": "cf0edf0061249b02e1287668328477018bd79e46d3a22bfe9e856c2f14851c94"
+    },
+    "SFX/Shaker1.mp3": {
+      "source": "Audio/SFX/Shaker1.mp3",
+      "sha256": "542f766a2abd9681de244595a353a2c99dc98043957279578decb681f90627fb"
+    },
+    "SFX/Knifesheaf.wav": {
+      "source": "Audio/SFX/Knifesheaf.wav",
+      "sha256": "2cf2e2e4069844cc682db5b6034b4e14c4488115f9a0e7ef7583077dee5a0bfa"
+    },
+    "SFX/KnifeStab.wav": {
+      "source": "Audio/SFX/KnifeStab.wav",
+      "sha256": "275247fa7344ae5fe03178495619b64c43375fcde799665bcf0d3d6baf1977ad"
+    },
+    "SFX/344665__daymonjlong__knife-slide.mp3": {
+      "source": "Audio/SFX/344665__daymonjlong__knife-slide.mp3",
+      "sha256": "7c2c9f403bce7d4e538a4a23b2c40d3e73fc4dc02bd55a813ee74664ca7b6c19",
+      "creator": "daymonjlong",
+      "assetPage": "https://freesound.org/people/daymonjlong/sounds/344665/",
+      "license": "CC0-1.0"
+    },
+    "SFX/699534__coin_small.wav": {
+      "source": "Audio/SFX/699534__coin_small.wav",
+      "sha256": "a991eab8126a13c02644f7a7e750e0232523821904d8509fa422c2b549d9e314",
+      "creator": "Valenspire",
+      "assetPage": "https://freesound.org/people/Valenspire/sounds/699534/",
+      "license": "CC0-1.0"
+    },
+    "SFX/213988__coin_medium.wav": {
+      "source": "Audio/SFX/213988__coin_medium.wav",
+      "sha256": "fe9fb4ee59a45f6c240e6cb438e451c27b2081978ed1476daf8d3e690114a068"
+    }
+  }
+}

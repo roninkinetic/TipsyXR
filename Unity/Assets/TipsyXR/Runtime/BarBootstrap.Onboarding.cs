@@ -17,13 +17,13 @@ namespace TipsyXR
 
         void BuildOnboarding(Transform root)
         {
-            var card = Child("Scott's first order lesson", root);
-            card.localPosition = new Vector3(-.12f, 2.01f, 1.24f);
+            var card = Child("Shark's first order lesson", root);
+            card.localPosition = new Vector3(-.14f, 2.10f, 1.24f);
             card.localRotation = Quaternion.Euler(-7f, 5f, 0);
             Card(card, "First order paper", new Vector2(.59f, .34f), cream);
             patronCard = card.gameObject;
             patronHeading = Text("Lesson heading", card, new Vector3(0, .121f, -.016f), "", .050f, Ink);
-            patronBody = Text("What Scott says", card, new Vector3(0, .031f, -.017f), "", .043f, Ink);
+            patronBody = Text("What Shark says", card, new Vector3(0, .031f, -.017f), "", .043f, Ink);
             patronTutorial = gameObject.AddComponent<PatronTutorial>();
             patronContinue = Button(card, "TAKE ORDER", new Vector3(-.090f, -.104f, -.02f), () => patronTutorial.Continue(), .31f, .059f);
             patronSkip = Button(card, "SKIP", new Vector3(.162f, -.104f, -.02f), () => patronTutorial.Skip(), .135f, .059f);
@@ -35,7 +35,8 @@ namespace TipsyXR
 
         void RefreshPatronCard()
         {
-            patronCard.SetActive(patronTutorial.Visible && !guide.activeSelf && !selectedActivity.HasValue);
+            patronCard.SetActive(patronTutorial.Visible && !guide.activeSelf && !selectedActivity.HasValue
+                && (!audioCard || !audioCard.activeSelf));
             patronHeading.text = patronTutorial.Title;
             patronBody.text = Wrap(patronTutorial.Body, 36);
             patronContinue.gameObject.SetActive(!string.IsNullOrEmpty(patronTutorial.ActionLabel));
@@ -64,7 +65,8 @@ namespace TipsyXR
             Text("Shaken legend", sheet, new Vector3(.047f, .042f, -.017f),
                 "Pour the listed ratio.\nOpen SHAKE. Stay in\ngreen, then serve.\n\nGum\nGin + rum (1:1)", .041f, Ink, TextAnchor.UpperLeft);
 
-            Text("Ticket note", sheet, new Vector3(0, -.155f, -.017f), "Check the ticket for ice, garnishes and target fill.", .038f, Ink);
+            Text("Ticket and pace note", sheet, new Vector3(0, -.157f, -.017f),
+                "Check the ticket for ice, garnishes and target fill.\nQuick serves, long prep and retries adjust patron pace.", .035f, Ink);
             Button(sheet, "REPLAY PATRON", new Vector3(-.248f, -.229f, -.02f), ReplayPatron, .235f, .061f);
             Button(sheet, "MINIGAME LESSONS", new Vector3(.028f, -.229f, -.02f), ReplayActivityLesson, .292f, .061f);
             Button(sheet, "CLOSE", new Vector3(.289f, -.229f, -.02f), ToggleGuide, .161f, .061f);
@@ -80,6 +82,7 @@ namespace TipsyXR
                 CancelActivity();
                 activityMenu.SetActive(false);
                 finishDrawer.SetActive(false);
+                audioCard.SetActive(false);
             }
             guide.SetActive(open);
             RefreshPatronCard();
@@ -89,7 +92,7 @@ namespace TipsyXR
         {
             guide.SetActive(false);
             ResetStation();
-            ShowFishPatron(false);
+            replayingFirstOrder = !patronTutorial.Visible && !Orders.IsGinTutorial;
             patronTutorial.Replay();
             RefreshPatronCard();
         }

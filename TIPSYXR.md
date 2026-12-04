@@ -6,11 +6,25 @@ The upstream Godot project is preserved byte-for-byte. All implementation is add
 
 ## Current scope
 
-The first playable port includes the original bar and its booth layout, Scott's animated pixel art, labelled bottles, layered shot glass, cursor and garnish sprites, and the original title art and Merchant Copy typeface. Props use the source art on view-facing planes with physical colliders for two-handed grabbing, tilt pouring, motion-based shaking, and serving. It includes all 26 recipe definitions and the ported composition and scoring rules. A desktop interaction preview is included.
+The Unity bar keeps the original booth layout, pixel-art patrons, labelled bottles, layered shot glass, cursor and garnish sprites, title art, and Merchant Copy typeface. Props use physical colliders for two-handed grabbing, tilt pouring, motion-based shaking, and serving. All 26 recipe definitions and the ported composition and scoring rules are included. A desktop interaction preview is available.
 
 VR and MR share the same bar and running drink and order state. MR enables Meta's OpenXR camera subsystem, uses a transparent camera background, and hides the enclosing room. If passthrough is unavailable, the game returns to immersive mode and explains why. Both modes are available on the Bar Setup card.
 
-The Unity bar includes all five minigames from the Godot project. Scott guides the first order using the regular grab, pour, and serve controls. The Guide card explains the preparation labels and lets players replay their first order or a minigame lesson. Completion is remembered locally. The remaining port covers the full dialogue and story, the wider customer roster, shift scheduling, progression, and save migration. MR placement is adjustable for the current session.
+The Unity bar includes all five Godot minigames. Shark orders the tutorial gin, the ten regular patrons rotate through service, and winning a fishing round brings in Angle or Fishman. The Guide explains preparation labels and lets players replay their first order or a minigame lesson. Completion is remembered locally. The full story, scheduled campaign events, progression, and save migration remain in the Godot game.
+
+The original **Piano Saxophone** plays during bar service. The **Audio** card under Bar Setup also offers **Piano Solo 1** and **Shop Theme**, with separate music and effects volume controls. Original cues cover selection, glass pickup, pouring, the shaker, cutting and shaving, blood collection, patron arrivals, and payouts.
+
+### Adaptive service pace
+
+Every session starts at **Steady** after the tutorial. Three quick, accurate first-attempt orders move the pace one step faster. Two preparation-heavy orders or repeated incorrect submissions can slow it. The service card shows the current preparation goal, the time until the next patron, and the reason when the pace changes. Goals allow more time for recipes with extra steps. Orders stay open when the goal elapses, and reading a help card, long idle gaps, and the tutorial don't count as preparation.
+
+| Pace | Base preparation goal | Next patron after service |
+| --- | ---: | ---: |
+| Relaxed | 105 seconds | 13 seconds |
+| Steady | 80 seconds | 8 seconds |
+| Busy | 65 seconds | 5 seconds |
+
+**Next Order** seats the next patron immediately after a successful serve. **Skip Order** advances from an open ticket.
 
 | Minigame | Quest interaction and reward |
 | --- | --- |
@@ -81,11 +95,11 @@ Enable headset Developer Mode, authorize USB debugging, and install with `adb in
 
 The original is a Godot 4.6 fantasy bartending game written primarily in GDScript. The Unity port keeps the 3D bar and pixel art together, with a shared stereo sprite plane per held prop and paper controls placed around the bar. The original shot-glass layers mask a pixel-stepped fill driven by drink composition. The camera follows the headset, and interaction uses tracked grips and world-space controls. Material splits, transparent art, and stereo performance still need device profiling.
 
-Next: validate the APK on Quest 3; tune reach/scale and passthrough lifecycle; port customer/dialogue/shift logic; replace prototype finish buttons with tools; port progression/saves; then profile, polish and prepare release signing. Existing Godot configuration/resource cleanup findings are recorded as migration context; no fixes were applied to the original files.
+Future port work includes Quest 3 validation, reach and scale tuning, passthrough lifecycle testing, authored dialogue and campaign shift logic, remaining physical tools, progression, and release signing.
 
 ## Source attribution and reference documentation
 
-Original game, art and recipe rules come from **MHBoodram/GameDev and its contributors**. Imported assets include a provenance manifest with source paths and SHA-256 hashes. The static GLB-to-OBJ conversion preserves geometry/base colors, while authored Godot shaders, lights, animation and PBR detail maps are not automatically translated. No license has been added that purports to relicense the upstream game or its assets.
+Original game, art, audio, and recipe rules come from **MHBoodram/GameDev and its contributors**. The art and audio provenance manifests record source paths and SHA-256 hashes. The static GLB-to-OBJ conversion preserves geometry and base colors. Authored Godot shaders, lights, and PBR detail maps require separate porting.
 
 - [Unity OpenXR Meta passthrough](https://docs.unity3d.com/Packages/com.unity.xr.meta-openxr@2.5/manual/features/camera.html)
 - [Unity OpenXR input](https://docs.unity3d.com/Packages/com.unity.xr.openxr@1.17/manual/input.html)

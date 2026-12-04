@@ -20,7 +20,6 @@ namespace TipsyXR
         FishingMinigame fishing;
         BloodMinigame blood;
         Grabbable knife, iceShaver, shaker, rod;
-        SpriteRenderer fishPatron;
         bool activityRunning, showNextActivityLesson, cutRewardEarned, fishOrderWaiting;
         string cuttingMessage;
 
@@ -56,6 +55,7 @@ namespace TipsyXR
             shakeScene = BuildShaker(root);
             fishingScene = BuildFishing(root);
             bloodScene = BuildBlood(root);
+            audio.WatchActivities(cutting, shaking, shaker.transform, blood);
             LeftHand.TriggerPressed += ReelWithRod;
             RightHand.TriggerPressed += ReelWithRod;
         }
@@ -77,6 +77,7 @@ namespace TipsyXR
             knife = MakeTool(station, "Knife", new Vector3(-.46f, .932f, .475f),
                 new Vector3(.116f, .052f, .056f), StationToolArt.KnifeGrip);
             knife.ConfigureGrip(StationToolArt.KnifeGrip, Vector3.right);
+            knife.Acquired += tool => audio.Play(BarAudio.Cue.KnifeDraw, tool.transform);
             StationToolArt.CreateKnife(knife.transform);
             var knifeTip = Child("Knife blade tip", knife.transform);
             knifeTip.localPosition = StationToolArt.KnifeTip;
@@ -84,6 +85,7 @@ namespace TipsyXR
             iceShaver = MakeTool(station, "Ice shaver", new Vector3(-.46f, .934f, .475f),
                 new Vector3(.106f, .057f, .060f), StationToolArt.ShaverGrip);
             iceShaver.ConfigureGrip(StationToolArt.ShaverGrip, Vector3.right);
+            iceShaver.Acquired += tool => audio.Play(BarAudio.Cue.KnifeDraw, tool.transform);
             StationToolArt.CreateIceShaver(iceShaver.transform);
             var shaverTip = Child("Ice shaver edge", iceShaver.transform);
             shaverTip.localPosition = StationToolArt.ShaverTip;
@@ -160,7 +162,6 @@ namespace TipsyXR
                 FinishActivity(won, won ? "A fish patron is waiting. Take the next order." : "The fish got away. Try again from Minigames.");
             });
             Button(panel, "REEL", new Vector3(0, -.199f, -.025f), fishing.AttemptReel, .22f, .056f);
-            BuildFishPatron(root);
             station.gameObject.SetActive(false);
             return station.gameObject;
         }
@@ -205,38 +206,13 @@ namespace TipsyXR
             if (fishing.IsRunning && hand.HeldObject == rod) fishing.AttemptReel();
         }
 
-        void BuildFishPatron(Transform root)
-        {
-            var sheet = Resources.Load<Texture2D>(Art + "NPC/Fishy-Sheet");
-            if (!sheet) return;
-            var face = Child("Fish patron", root);
-            face.localPosition = new Vector3(-.10f, 1.48f, 1.44f);
-            fishPatron = face.gameObject.AddComponent<SpriteRenderer>();
-            fishPatron.sharedMaterial = spriteMaterial;
-            fishPatron.sprite = Sprite.Create(sheet, new Rect(0, 0, sheet.width / 6, sheet.height), new Vector2(.5f, .5f), sheet.height / .86f);
-            face.gameObject.SetActive(false);
-        }
-
-        void ShowFishPatron(bool visible)
-        {
-            if (fishPatron) fishPatron.gameObject.SetActive(visible);
-            if (scott) scott.gameObject.SetActive(!visible);
-        }
-
-        void ServeFishOrder()
-        {
-            fishOrderWaiting = false;
-            ShowFishPatron(true);
-            Orders.SetRecipe("fish_oil");
-            FinishMessage("Fish patron ordered Fish Oil.");
-        }
-
         void ToggleActivityMenu()
         {
             bool open = !activityMenu.activeSelf;
             CancelActivity();
             guide.SetActive(false);
             finishDrawer.SetActive(false);
+            audioCard.SetActive(false);
             activityMenu.SetActive(open);
             if (!open) showNextActivityLesson = false;
             RefreshPatronCard();
@@ -248,6 +224,7 @@ namespace TipsyXR
             CancelActivity();
             activityMenu.SetActive(false);
             guide.SetActive(false);
+            audioCard.SetActive(false);
             finishDrawer.SetActive(open);
             RefreshPatronCard();
         }
@@ -258,6 +235,7 @@ namespace TipsyXR
             activityMenu.SetActive(false);
             finishDrawer.SetActive(false);
             guide.SetActive(false);
+            audioCard.SetActive(false);
             selectedActivity = activity;
             activityCard.SetActive(true);
             activityTitle.text = ActivityTitle(activity);

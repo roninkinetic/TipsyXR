@@ -30,6 +30,7 @@ namespace TipsyXR.Gameplay.Minigames
         public bool IsRunning { get; private set; }
         public float Level { get; private set; }
         public float HeldInBand { get; private set; }
+        public event Action Pumped;
 
         public void Configure(Grabbable shaker, DrinkVessel drink, TextMesh status, SpriteRenderer positionMarker,
             Transform progress, float travel, float height, Action<bool> finish)
@@ -110,6 +111,7 @@ namespace TipsyXR.Gameplay.Minigames
         {
             started = true;
             targetLevel = Mathf.Min(1f, targetLevel + PumpAmount);
+            Pumped?.Invoke();
         }
 
         void Step(float dt, bool engaged)

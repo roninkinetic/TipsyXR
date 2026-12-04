@@ -24,6 +24,7 @@ namespace TipsyXR.Gameplay.Minigames
         public int CollectedDrops { get; private set; }
         public float EarnedMl { get; private set; }
         public IReadOnlyList<BloodTimingTarget> ActiveTargets => targets;
+        public event Action<Vector3> TargetHit;
 
         readonly List<BloodTimingTarget> targets = new();
         Transform targetParent;
@@ -118,6 +119,7 @@ namespace TipsyXR.Gameplay.Minigames
             int index = targets.IndexOf(target);
             if (index < 0) return;
 
+            TargetHit?.Invoke(target.transform.position);
             float quality = target.Quality;
             if (quality >= .18f)
             {

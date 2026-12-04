@@ -51,6 +51,7 @@ namespace TipsyXR.Gameplay.Minigames
         public event Action<string> StatusChanged;
         public event Action<string> Completed;
         public event Action Ended;
+        public event Action<CuttingTask, Vector3, bool> BladeStroke;
 
         Grabbable ActiveTool => task == CuttingTask.IceBall ? iceShaver : knife;
         Transform ActiveEdge => task == CuttingTask.IceBall ? shaverTip : knifeTip;
@@ -266,6 +267,7 @@ namespace TipsyXR.Gameplay.Minigames
                 return;
             }
 
+            PlayStroke(start, end, true);
             cuts++;
             if (task == CuttingTask.LemonHalf)
             {
@@ -287,6 +289,7 @@ namespace TipsyXR.Gameplay.Minigames
             if (!CuttingStroke.CrossesIce(ice, start, end, out _)) return;
             if (CuttingStroke.DistanceToSegment(Vector2.zero, start, end) < IceCore)
             {
+                PlayStroke(start, end, false);
                 Finish("You clipped the red core. Start with fresh ice.");
                 return;
             }
@@ -299,6 +302,7 @@ namespace TipsyXR.Gameplay.Minigames
                 return;
             }
 
+            PlayStroke(start, end, true);
             ice = remaining;
             art.UpdateIce(ice, WorkpieceHalf);
             bool trimmed = true;
@@ -318,6 +322,12 @@ namespace TipsyXR.Gameplay.Minigames
             float wantedArea = Mathf.PI * IceRim * IceRim;
             int progress = Mathf.Clamp(Mathf.RoundToInt(100f * (blockArea - remainingArea) / (blockArea - wantedArea)), 0, 99);
             Report($"Trimmed {progress}%. Shave another side of the rim.");
+        }
+
+        void PlayStroke(Vector2 start, Vector2 end, bool clean)
+        {
+            var center = (start + end) * .5f;
+            BladeStroke?.Invoke(task, surface.TransformPoint(new Vector3(center.x, 0f, center.y)), clean);
         }
 
         void Report(string message)

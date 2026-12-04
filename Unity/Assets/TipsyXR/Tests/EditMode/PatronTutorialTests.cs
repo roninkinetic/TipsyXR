@@ -119,6 +119,42 @@ namespace TipsyXR.Tests
             Assert.That(orders.Display.text, Does.Contain("+ ice"));
         }
 
+        [Test]
+        public void ReplayRestoresACompletedReceiptWithoutAnotherPayout()
+        {
+            lesson.Skip();
+            orders.SetRecipe("golden_shot");
+            glass.Mix.AddLiquid("tequila", 112.5f);
+            glass.Mix.AddLiquid("whiskey", 112.5f);
+            Assert.That(orders.Submit(glass), Is.True);
+            int payout = orders.Cash;
+
+            lesson.Replay();
+            lesson.Skip();
+            Assert.That(orders.CurrentRecipe.Id, Is.EqualTo("golden_shot"));
+            Assert.That(orders.CurrentOrderComplete, Is.True);
+
+            glass.Mix.AddLiquid("tequila", 112.5f);
+            glass.Mix.AddLiquid("whiskey", 112.5f);
+            Assert.That(orders.Submit(glass), Is.False);
+            Assert.That(orders.Cash, Is.EqualTo(payout));
+        }
+
+        [Test]
+        public void RegularServiceRespectsSpeciesAndResumesAfterAFishingOrder()
+        {
+            lesson.Skip();
+            orders.SetRecipe("exorcist");
+            orders.NextOrder("human");
+            Assert.That(orders.CurrentRecipe.Id, Is.EqualTo("ginger"));
+            orders.SetRecipe("fish_oil");
+            orders.NextOrder("Human");
+            Assert.That(orders.CurrentRecipe.Id, Is.EqualTo("the_old_man"));
+            orders.SetRecipe("exorcist");
+            orders.NextOrder("Vampire");
+            Assert.That(orders.CurrentRecipe.Id, Is.EqualTo("benny_drown"));
+        }
+
         GameObject Child(string name)
         {
             var child = new GameObject(name);

@@ -61,6 +61,16 @@ PIXEL_COPIES = {
     "NPC/Scott.png": "Assets/NPC/Human/Scott.png",
     "NPC/Scott-Sheet.png": "Assets/NPC/Human/Scott-Sheet.png",
     **{
+        f"NPC/{name}.png": f"Assets/NPC/{folder}/{name}.png"
+        for folder, sheets in {
+            "Fish": ("Fishman-Sheet",),
+            "Human": ("Loan-Sheet", "Rebecca-Sheet", "Sanji-Sheet"),
+            "Slime": ("slime-Sheet", "slime_girl-Sheet"),
+            "Vampire": ("Cesti-Sheet", "Rapunzel-Sheet", "Victoria-Sheet", "vampire"),
+        }.items()
+        for name in sheets
+    },
+    **{
         f"Fonts/{name}": f"Assets/Font/{name}"
         for name in ("Merchant Copy.ttf", "fs-a-pixel-away.otf", "EquipmentPro.ttf")
     },

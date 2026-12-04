@@ -19,6 +19,7 @@ namespace TipsyXR.Interaction
         public bool IsHeld => Owner != null;
         public float MaximumThrowSpeed = 3f;
         public float MaximumAngularSpeed = 10f;
+        public event Action<Grabbable> Acquired;
         public event Action<Grabbable> Released;
 
         Vector3 homePosition, grabOffset;
@@ -70,6 +71,7 @@ namespace TipsyXR.Interaction
             Body.isKinematic = true;
             Body.useGravity = false;
             Body.collisionDetectionMode = CollisionDetectionMode.ContinuousSpeculative;
+            Acquired?.Invoke(this);
             return true;
         }
 

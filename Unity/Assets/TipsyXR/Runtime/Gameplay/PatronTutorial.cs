@@ -23,7 +23,7 @@ namespace TipsyXR.Gameplay
         OrderManager orders;
         DrinkVessel glass;
         Grabbable gin;
-        RecipeDefinition previousOrder;
+        OrderManager.Ticket? previousOrder;
         bool useControllers;
         bool retryRequiresReset;
         string retryHint;
@@ -81,7 +81,7 @@ namespace TipsyXR.Gameplay
         public void Replay()
         {
             if (!orders || Visible) return;
-            previousOrder = orders.IsGinTutorial ? null : orders.CurrentRecipe;
+            previousOrder = orders.IsGinTutorial ? null : orders.CaptureTicket();
             StartLesson();
         }
 
@@ -117,7 +117,7 @@ namespace TipsyXR.Gameplay
             if (ginAmount / mix.CapacityMl >= targetFill - .02f)
             {
                 retryHint = null;
-                SetCard(PatronStage.ServeGin, "3 / SERVE SCOTT", "Bring the bottle upright. Set the\nglass on SERVE and let go.");
+                SetCard(PatronStage.ServeGin, "3 / SERVE SHARK", "Bring the bottle upright. Set the\nglass on SERVE and let go.");
                 return;
             }
 
@@ -140,7 +140,7 @@ namespace TipsyXR.Gameplay
             retryRequiresReset = false;
             retryHint = null;
             displayedFill = -1;
-            SetCard(PatronStage.Greeting, "SCOTT / FIRST ORDER", "Hey! I'd like a straight gin.\nThe ticket by my seat has the recipe.", "TAKE ORDER");
+            SetCard(PatronStage.Greeting, "SHARK / FIRST ORDER", "Hey! I'd like a straight gin.\nThe ticket by my seat has the recipe.", "TAKE ORDER");
         }
 
         void ShowFindGin()
@@ -157,7 +157,7 @@ namespace TipsyXR.Gameplay
             if (result.IsSatisfactory)
             {
                 MarkSeen();
-                SetCard(PatronStage.Complete, "SCOTT / ORDER SERVED", "Nice pour! Check new tickets for\nthe ratios and any finishes.",
+                SetCard(PatronStage.Complete, "SHARK / ORDER SERVED", "Nice pour! Check new tickets for\nthe ratios and any finishes.",
                     previousOrder == null ? "NEXT ORDER" : "RETURN TO ORDER");
                 return;
             }
@@ -172,9 +172,9 @@ namespace TipsyXR.Gameplay
 
         void FinishLesson()
         {
-            RecipeDefinition resume = previousOrder;
+            var resume = previousOrder;
             previousOrder = null;
-            if (resume != null) orders.SetRecipe(resume);
+            if (resume.HasValue) orders.RestoreTicket(resume.Value);
             else if (orders.IsGinTutorial) orders.NextOrder();
             Hide();
         }
