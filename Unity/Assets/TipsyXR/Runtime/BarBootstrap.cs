@@ -13,7 +13,7 @@ using UnityEngine.XR.ARFoundation;
 namespace TipsyXR
 {
     /// <summary>Self-contained, meter-scale first playable. Original Godot files are reference only.</summary>
-    public sealed class BarBootstrap : MonoBehaviour
+    public sealed partial class BarBootstrap : MonoBehaviour
     {
         public Camera HeadCamera { get; private set; }
         public ExperienceModeController Modes { get; private set; }
@@ -24,7 +24,8 @@ namespace TipsyXR
         public XRHand RightHand { get; private set; }
         bool built;
         TextMesh status;
-        int recipeIndex = -1;
+        PourBottle ginBottle, bloodBottle;
+        SpriteRenderer scott;
         Material wood, brass, dark, cream, wheat, paperEdge, spriteMaterial;
 
         static readonly Color Ink = new Color32(30, 26, 22, 255);
@@ -84,6 +85,8 @@ namespace TipsyXR
 
             Modes = gameObject.AddComponent<ExperienceModeController>();
             Modes.Configure(HeadCamera, arCamera, shell.gameObject, BarRoot);
+            BuildOnboarding(BarRoot);
+            BuildActivityStation(BarRoot);
             BuildMenu(BarRoot);
             Modes.StatusChanged += message => status.text = Wrap(message, 62);
             status.text = string.Empty;
@@ -143,7 +146,6 @@ namespace TipsyXR
             Glass.MouthRadius = .056f;
             if (!PixelProp.AddShotGlass(glassObject, HeadCamera, Glass, .182f, .2f, Vector3.zero))
                 Debug.LogWarning("TipsyXR shot glass art is missing.");
-            glassObject.gameObject.AddComponent<ShakeGesture>();
             grab.CaptureHome();
 
             string[] ingredients = { "gin", "vodka", "rum", "whiskey", "tequila", "spirit", "blood", "beer" };
@@ -174,8 +176,8 @@ namespace TipsyXR
             Card(coaster, "Serving paper", new Vector2(.23f, .205f), wheat);
             Text("Serve label", coaster, new Vector3(0, -.028f, -.014f), "SERVE", .050f, Ink);
             PixelArt(coaster, "Serve arrow", Art + "UI/Green_Arrow", new Vector3(0, .04f, -.018f), .041f, .048f);
-            var customer = PixelArt(root, "Scott", Art + "NPC/Scott", new Vector3(-.10f, 1.47f, 1.44f), .75f, .82f);
-            if (customer) customer.gameObject.AddComponent<ScottArt>().Bind(customer, Orders);
+            scott = PixelArt(root, "Scott", Art + "NPC/Scott", new Vector3(-.10f, 1.47f, 1.44f), .75f, .82f);
+            if (scott) scott.gameObject.AddComponent<ScottArt>().Bind(scott, Orders);
         }
 
         void Bottle(Transform parent, string id, Vector3 position)
@@ -198,6 +200,12 @@ namespace TipsyXR
             pour.IngredientId = id;
             pour.Spout = spout;
             pour.StreamColor = color;
+            if (id == "gin") ginBottle = pour;
+            if (id == "blood")
+            {
+                bloodBottle = pour;
+                pour.RemainingMl = 450f;
+            }
             grab.CaptureHome();
         }
 
@@ -225,14 +233,16 @@ namespace TipsyXR
             Text("Instructions", root, new Vector3(-.24f, .895f, .417f), instruction, .026f, Paper);
 
             var actions = Child("Bar tools tabs", root);
-            actions.localPosition = new Vector3(.92f, 1.29f, 1.13f);
+            actions.localPosition = new Vector3(.92f, 1.33f, 1.13f);
             actions.localRotation = Quaternion.Euler(0, -19, 0);
-            Card(actions, "Bar tools card", new Vector2(.31f, .29f), cream);
-            Text("Tools title", actions, new Vector3(0, .104f, -.016f), "BAR TOOLS", .037f, Ink);
-            Button(actions, "NEXT RECIPE", new Vector3(0, .045f, -.02f), NextRecipe, .265f, .054f);
-            Button(actions, "RESET DRINK", new Vector3(0, -.019f, -.02f), ResetStation, .265f, .054f);
-            var drawer = BuildGarnishCard(root);
-            Button(actions, "FINISHES", new Vector3(0, -.083f, -.02f), () => drawer.SetActive(!drawer.activeSelf), .265f, .054f);
+            Card(actions, "Bar tools card", new Vector2(.31f, .43f), cream);
+            Text("Tools title", actions, new Vector3(0, .169f, -.016f), "BAR TOOLS", .037f, Ink);
+            Button(actions, "NEXT ORDER", new Vector3(0, .104f, -.02f), NextRecipe, .265f, .054f);
+            Button(actions, "RESET DRINK", new Vector3(0, .040f, -.02f), ResetStation, .265f, .054f);
+            finishDrawer = BuildGarnishCard(root);
+            Button(actions, "FINISHES", new Vector3(0, -.024f, -.02f), ToggleFinishes, .265f, .054f);
+            Button(actions, "MINIGAMES", new Vector3(0, -.088f, -.02f), ToggleActivityMenu, .265f, .054f);
+            Button(actions, "GUIDE", new Vector3(0, -.152f, -.02f), ToggleGuide, .265f, .054f);
         }
 
         GameObject BuildGarnishCard(Transform root)
@@ -247,15 +257,15 @@ namespace TipsyXR
             Garnish(tray, "OLIVE", "olive", 1, 0);
             Garnish(tray, "HERB", "herb", 0, 1);
             Garnish(tray, "LEMON", "lemon_whole", 1, 1);
-            Garnish(tray, "HALF", "lemon_half", 0, 2);
-            Garnish(tray, "SLICE", "lemon_sliced", 1, 2);
-            Garnish(tray, "ICE BALL", "ice_ball", 0, 3);
+            FinishButton(tray, "CUT HALF", "lemon_half", 0, 2, () => OpenActivity(Activity.LemonHalf));
+            FinishButton(tray, "CUT SLICE", "lemon_sliced", 1, 2, () => OpenActivity(Activity.LemonSlice));
+            FinishButton(tray, "SHAVE ICE", "ice_ball", 0, 3, () => OpenActivity(Activity.Ice));
             FinishButton(tray, "ICE", "ice", 1, 3, () =>
             {
                 Glass.Mix.HasIce = !Glass.Mix.HasIce;
                 FinishMessage(Glass.Mix.HasIce ? "Ice added" : "Ice removed");
             });
-            FinishButton(tray, "SHAKE", "shaker", 0, 4, () => AddProcessing("shaken"));
+            FinishButton(tray, "SHAKE", "shaker", 0, 4, () => OpenActivity(Activity.Shake));
             FinishButton(tray, "SPECTRAL", null, 1, 4, () => AddProcessing("spectral"));
             Button(tray, "CLEAR FINISHES", new Vector3(0, -.171f, -.02f), () =>
             {
@@ -300,14 +310,29 @@ namespace TipsyXR
 
         void NextRecipe()
         {
-            var recipes = RecipeCatalog.All;
-            recipeIndex = (recipeIndex + 1) % recipes.Count;
+            if (patronTutorial.Stage == PatronStage.Complete)
+            {
+                patronTutorial.Continue();
+                return;
+            }
+            if (patronTutorial.Visible)
+            {
+                FinishMessage("Finish Scott's lesson or select Skip.");
+                return;
+            }
+            CancelActivity();
             Glass.ClearDrink();
-            Orders.SetRecipe(recipes[recipeIndex]);
+            if (fishOrderWaiting) ServeFishOrder();
+            else
+            {
+                ShowFishPatron(false);
+                Orders.NextOrder();
+            }
         }
 
         void Recenter()
         {
+            CancelActivity();
             ReleaseHands();
             Modes.RecenterBar();
             ReturnPropsHome();
@@ -315,6 +340,7 @@ namespace TipsyXR
 
         void AdjustHeight(float amount)
         {
+            CancelActivity();
             ReleaseHands();
             Modes.AdjustBarHeight(amount);
             ReturnPropsHome();
@@ -324,10 +350,12 @@ namespace TipsyXR
 
         public void ResetStation()
         {
+            CancelActivity();
             ReleaseHands();
             Glass.ClearDrink();
             ReturnPropsHome();
-            foreach (var bottle in BarRoot.GetComponentsInChildren<PourBottle>()) bottle.Refill();
+            foreach (var bottle in BarRoot.GetComponentsInChildren<PourBottle>())
+                if (bottle != bloodBottle) bottle.Refill();
         }
 
         void ReturnPropsHome()
@@ -472,16 +500,24 @@ namespace TipsyXR
 
         static string Wrap(string text, int width)
         {
-            var words = text.Split(' ');
             var result = new System.Text.StringBuilder();
-            int length = 0;
-            foreach (var word in words)
+            foreach (var line in text.Split('\n'))
             {
-                if (length + word.Length > width) { result.Append('\n'); length = 0; }
-                result.Append(word).Append(' ');
-                length += word.Length + 1;
+                if (result.Length > 0) result.Append('\n');
+                int length = 0;
+                foreach (var word in line.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+                {
+                    if (length > 0 && length + 1 + word.Length > width)
+                    {
+                        result.Append('\n');
+                        length = 0;
+                    }
+                    if (length > 0) { result.Append(' '); length++; }
+                    result.Append(word);
+                    length += word.Length;
+                }
             }
-            return result.ToString().Trim();
+            return result.ToString();
         }
     }
 }

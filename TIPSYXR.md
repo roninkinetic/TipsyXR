@@ -10,7 +10,17 @@ The first playable port includes the original bar and its booth layout, Scott's 
 
 VR and MR share the same bar and running drink and order state. MR enables Meta's OpenXR camera subsystem, uses a transparent camera background, and hides the enclosing room. If passthrough is unavailable, the game returns to immersive mode and explains why. Both modes are available on the Bar Setup card.
 
-The remaining port covers the full dialogue and story, customers and species behavior, shift scheduling, progression, saves, and the physical cutting, fishing, blood, and spectral minigames. The Finishes card applies garnishes and special processing during the prototype. MR placement is adjustable for the current session. Room meshing, occlusion, and persistent spatial anchors are future work.
+The Unity bar includes all five minigames from the Godot project. Scott guides the first order using the regular grab, pour, and serve controls. The Guide card explains the preparation labels and lets players replay their first order or a minigame lesson. Completion is remembered locally. The remaining port covers the full dialogue and story, the wider customer roster, shift scheduling, progression, and save migration. MR placement is adjustable for the current session.
+
+| Minigame | Quest interaction and reward |
+| --- | --- |
+| Shake | Grip the shaker and move it back and forth. Keep the meter in its gold zone for three seconds to blend the drink. |
+| Lemon cutting | Guide the knife through the dotted line. Choose half or slice to prepare that garnish. |
+| Ice shaving | Cut away the green outer rim while preserving the red core. A clean finish adds an ice ball to the drink. |
+| Fishing | Grip the rod and pull its trigger when the needle reaches gold. Five successful reels attract a fish patron. |
+| Blood collection | Point at the original drop sprites and pull the trigger as each ring reaches its mark. Accurate hits replenish the blood bottle. |
+
+The desktop preview uses mouse dragging for physical tools. Alternate **Q** and **E** as another way to shake, click **REEL** or press **Space** while holding the rod, and click blood drops to collect them. The original spectral effect is a finish, handled separately from the minigames.
 
 ## Open and run
 
@@ -35,7 +45,7 @@ Desktop preview starts without an XR loader. For a connected Quest Link headset,
 - Grip: hold a nearby bottle or glass independently in either hand.
 - Tilt a held bottle past its pouring threshold, above the glass mouth, to pour. Pouring outside the glass spills and depletes the bottle.
 - Trigger: activate a pointed-at world button.
-- Shake a filled, held glass with several deliberate reversals to apply the shaken tag.
+- Open **MINIGAMES > SHAKE** after adding two ingredients. Grip the shaker and use short alternating strokes to keep its level in the marked band.
 - Release the drink in the green **SERVE** zone to submit the order.
 - **PLACE BAR HERE**, **LOWER**, and **RAISE** adjust the virtual station without moving the tracked headset. Reset returns vessels to their positions relative to the adjusted station.
 

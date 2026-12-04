@@ -48,8 +48,11 @@ namespace TipsyXR.Interaction
             previousKinematic = Body.isKinematic;
             previousGravity = Body.useGravity;
             previousCollisionMode = Body.collisionDetectionMode;
-            Body.linearVelocity = Vector3.zero;
-            Body.angularVelocity = Vector3.zero;
+            if (!previousKinematic)
+            {
+                Body.linearVelocity = Vector3.zero;
+                Body.angularVelocity = Vector3.zero;
+            }
             Body.isKinematic = true;
             Body.useGravity = false;
             Body.collisionDetectionMode = CollisionDetectionMode.ContinuousSpeculative;

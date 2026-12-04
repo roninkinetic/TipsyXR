@@ -8,6 +8,7 @@ Shader "TipsyXR/PixelProp"
         _HasGlass ("Uses Glass Layer", Float) = 0
         _FillLine ("Fill Height", Range(0, 1)) = 0
         _LiquidColor ("Liquid Color", Color) = (1,1,1,1)
+        _LiquidLayerCount ("Liquid Layer Count", Float) = 0
     }
     SubShader
     {
@@ -33,8 +34,10 @@ Shader "TipsyXR/PixelProp"
             CBUFFER_START(UnityPerMaterial)
                 float4 _ArtRect;
                 half4 _LiquidColor;
+                float4 _LiquidLayers[8];
                 half _HasGlass;
                 float _FillLine;
+                float _LiquidLayerCount;
             CBUFFER_END
 
             struct Attributes
@@ -71,7 +74,18 @@ Shader "TipsyXR/PixelProp"
                 half4 sheen = SAMPLE_TEXTURE2D(_GlassTex, sampler_GlassTex, sourceUV);
                 half liquid = step(.001, _FillLine) * step(input.uv.y, _FillLine) * step(.01h, sheen.a);
                 half surface = liquid * step(_FillLine - 2.0 / 78.0, input.uv.y);
-                half3 fill = lerp(_LiquidColor.rgb * (.60h + .35h * input.uv.y), _LiquidColor.rgb * 1.25h, surface);
+                half3 liquidColor = _LiquidColor.rgb;
+                if (_LiquidLayerCount > 1.0 && liquid > .5h)
+                {
+                    // Visit top to bottom so the lowest band containing the pixel wins.
+                    [unroll] for (int layer = 7; layer >= 0; layer--)
+                    {
+                        float4 band = _LiquidLayers[layer];
+                        half inside = step(layer + .5, _LiquidLayerCount) * step(input.uv.y, band.a);
+                        liquidColor = lerp(liquidColor, (half3)band.rgb, inside);
+                    }
+                }
+                half3 fill = lerp(liquidColor * (.60h + .35h * input.uv.y), liquidColor * 1.25h, surface);
                 sheen.rgb = lerp(sheen.rgb, fill, liquid);
                 sheen.a = max(sheen.a * .68h, liquid * .9h);
 

@@ -1,0 +1,61 @@
+using System.Collections.Generic;
+using NUnit.Framework;
+using TipsyXR.Gameplay.Minigames;
+using UnityEngine;
+
+namespace TipsyXR.Tests
+{
+    public sealed class CuttingStrokeTests
+    {
+        [Test]
+        public void LemonStrokeMustPassBothEndsOfTheSameGuide()
+        {
+            var near = new Vector2(.01f, -.16f);
+            var far = new Vector2(.02f, .16f);
+            Assert.That(CuttingStroke.MatchesFruitGuide(near, far, Vector2.up, .09f, .03f), Is.True);
+            Assert.That(CuttingStroke.MatchesFruitGuide(far, near, Vector2.up, .09f, .03f), Is.True);
+            Assert.That(CuttingStroke.MatchesFruitGuide(near, Vector2.zero, Vector2.up, .09f, .03f), Is.False);
+            Assert.That(CuttingStroke.MatchesFruitGuide(near, new Vector2(.12f, .16f), Vector2.up, .09f, .03f), Is.False);
+        }
+
+        [Test]
+        public void ShavingTheRimRemovesIceWhilePreservingTheCore()
+        {
+            List<Vector2> block = IceBlock();
+            var a = new Vector2(-.18f, .095f);
+            var b = new Vector2(.18f, .095f);
+            Assert.That(CuttingStroke.CrossesIce(block, a, b, out float length), Is.True);
+            Assert.That(length, Is.EqualTo(.28f).Within(.001f));
+            Assert.That(CuttingStroke.DistanceToSegment(Vector2.zero, a, b), Is.GreaterThan(.074f));
+            List<Vector2> shaved = CuttingStroke.KeepCenterSide(block, a, b);
+            Assert.That(CuttingStroke.Area(shaved), Is.EqualTo(.28f * .235f).Within(.0002f));
+            foreach (Vector2 vertex in shaved) Assert.That(vertex.y, Is.LessThanOrEqualTo(.0951f));
+            Assert.That(CuttingStroke.CrossesIce(shaved, new Vector2(-.18f, .118f), new Vector2(.18f, .118f), out _), Is.False);
+        }
+
+        [Test]
+        public void EightTangentPassesProduceAnIceBallInsideTheFinishRadius()
+        {
+            List<Vector2> ice = IceBlock();
+            for (int i = 0; i < 8; i++)
+            {
+                float angle = i * Mathf.PI / 4f;
+                var radial = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle));
+                var tangent = new Vector2(-radial.y, radial.x);
+                Vector2 midpoint = radial * .095f;
+                Vector2 a = midpoint - tangent * .18f;
+                Vector2 b = midpoint + tangent * .18f;
+                if (CuttingStroke.CrossesIce(ice, a, b, out _)) ice = CuttingStroke.KeepCenterSide(ice, a, b);
+            }
+
+            Assert.That(ice.Count, Is.EqualTo(8));
+            foreach (Vector2 vertex in ice) Assert.That(vertex.magnitude, Is.LessThan(.116f));
+        }
+
+        static List<Vector2> IceBlock() => new List<Vector2>
+        {
+            new Vector2(-.14f, -.14f), new Vector2(.14f, -.14f),
+            new Vector2(.14f, .14f), new Vector2(-.14f, .14f)
+        };
+    }
+}

@@ -83,7 +83,7 @@ namespace TipsyXR.Interaction
             var rotation = RightHand.HeldObject
                 ? Quaternion.AngleAxis(tilt, View.transform.right) * objectRotation
                 : Quaternion.LookRotation(ray.direction, Vector3.up);
-            RightHand.SetSimulationPose(ray.GetPoint(distance), rotation, grip, false);
+            RightHand.SetSimulationPose(ray.GetPoint(distance), rotation, grip, Input.GetKey(KeyCode.Space));
             if (LeftHand)
                 LeftHand.SetSimulationPose(View.transform.TransformPoint(new Vector3(-.25f, -.25f, .45f)),
                     View.transform.rotation, false, false);

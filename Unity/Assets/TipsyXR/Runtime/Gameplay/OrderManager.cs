@@ -7,8 +7,11 @@ namespace TipsyXR.Gameplay
 {
     public sealed class OrderManager : MonoBehaviour
     {
+        const string GinTutorialId = "tutorial_gin";
+
         public TextMesh Display;
         public RecipeDefinition CurrentRecipe { get; private set; }
+        public bool IsGinTutorial => CurrentRecipe?.Id == GinTutorialId;
         public int ServedCount { get; private set; }
         public int Cash { get; private set; }
         public ScoreResult LastResult { get; private set; }
@@ -19,9 +22,10 @@ namespace TipsyXR.Gameplay
 
         public void StartGinTutorial()
         {
+            feedback = "Tilt to pour. Release on SERVE.";
             var recipe = new RecipeDefinition
             {
-                Id = "tutorial_gin", DisplayName = "A straight gin", IdealFillRatio = .9f
+                Id = GinTutorialId, DisplayName = "A straight gin", IdealFillRatio = .9f
             };
             recipe.Ingredients.Add("gin", 1f);
             SetRecipe(recipe);
@@ -55,7 +59,7 @@ namespace TipsyXR.Gameplay
                 vessel.ClearDrink();
                 vessel.Grab.ResetHome();
             }
-            else feedback = $"Score {LastResult.Score * 100f:0}/100: {LastResult.Summary}\nAdjust the drink and try again, or empty it.";
+            else feedback = $"Score {LastResult.Score * 100f:0}/100\n{Correction(LastResult)}";
             RefreshDisplay();
             OrderServed?.Invoke(LastResult);
             return LastResult.IsSatisfactory;
@@ -70,12 +74,27 @@ namespace TipsyXR.Gameplay
             foreach (var ingredient in CurrentRecipe.Ingredients) total += ingredient.Value;
             foreach (var ingredient in CurrentRecipe.Ingredients)
                 text.Append(ingredient.Key).Append(' ').Append(total > 0f ? (ingredient.Value / total * 100f).ToString("0") : "0").Append("%   ");
-            text.Append("\nFill ").Append((CurrentRecipe.IdealFillRatio * 100f).ToString("0")).Append("%");
+            text.Append('\n').Append(CurrentRecipe.ProcessingTags.Contains("shaken") ? "SHAKEN" : "MIXED");
+            text.Append("  /  Fill ").Append((CurrentRecipe.IdealFillRatio * 100f).ToString("0")).Append('%');
             if (!string.IsNullOrEmpty(CurrentRecipe.RequiredGlass)) text.Append("  Glass: ").Append(CurrentRecipe.RequiredGlass);
-            foreach (var garnish in CurrentRecipe.Garnishes) text.Append("  + ").Append(garnish);
-            foreach (var tag in CurrentRecipe.ProcessingTags) text.Append("  ").Append(tag);
+            foreach (string garnish in CurrentRecipe.Garnishes) text.Append("  + ").Append(garnish.Replace('_', ' '));
+            foreach (string tag in CurrentRecipe.ProcessingTags)
+                if (!string.Equals(tag, "shaken", StringComparison.OrdinalIgnoreCase)) text.Append("  + ").Append(tag.Replace('_', ' '));
+            if (CurrentRecipe.IcePreference == IcePreference.Required) text.Append("  + ice");
+            else if (CurrentRecipe.IcePreference == IcePreference.Forbidden) text.Append("  /  No ice");
             text.Append("\n\n").Append(feedback).Append("\nServed: ").Append(ServedCount).Append("  Cash: $").Append(Cash);
             Display.text = WrapForBoard(text.ToString(), 38);
+        }
+
+        static string Correction(ScoreResult result)
+        {
+            if (result.IngredientDeduction > .01f) return "Check the ingredients and ratios.";
+            if (result.GlassDeduction > .01f) return "Check the glass on the ticket.";
+            if (result.ProcessingDeduction > .01f) return "Complete the ticket's preparation.";
+            if (result.FinishDeduction > .01f) return "Check the ice and garnishes.";
+            if (result.OverflowDeduction > .01f) return "Reset the glass and pour again.";
+            if (result.FillFactor < .99f) return "Pour to the fill shown above.";
+            return "Check the ticket and try again.";
         }
 
         static string WrapForBoard(string value, int columns)

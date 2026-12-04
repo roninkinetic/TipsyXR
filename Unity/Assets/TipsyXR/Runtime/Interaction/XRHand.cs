@@ -1,3 +1,4 @@
+using System;
 using UnityEngine;
 using UnityEngine.XR;
 
@@ -15,6 +16,7 @@ namespace TipsyXR.Interaction
         public Grabbable HeldObject { get; private set; }
         public Vector3 Velocity { get; private set; }
         public Vector3 AngularVelocity { get; private set; }
+        public event Action<XRHand> TriggerPressed;
 
         readonly Collider[] nearby = new Collider[32];
         Vector3 previousPosition;
@@ -67,7 +69,11 @@ namespace TipsyXR.Interaction
             UpdateVelocity();
             if (grip && !lastGrip) TryGrabNearest();
             if (!grip && lastGrip) ReleaseHeld();
-            if (trigger && !lastTrigger && !HeldObject) SelectRay();
+            if (trigger && !lastTrigger)
+            {
+                if (!HeldObject) SelectRay();
+                else TriggerPressed?.Invoke(this);
+            }
             lastGrip = grip;
             lastTrigger = trigger;
             UpdatePointer();

@@ -11,12 +11,15 @@ namespace TipsyXR.Presentation
     public sealed class PixelProp : MonoBehaviour
     {
         const string ArtRoot = "Upstream/Pixel/";
+        const int MaximumLiquidLayers = 8;
         static readonly int ArtTextureId = Shader.PropertyToID("_MainTex");
         static readonly int ArtRectId = Shader.PropertyToID("_ArtRect");
         static readonly int GlassTextureId = Shader.PropertyToID("_GlassTex");
         static readonly int HasGlassId = Shader.PropertyToID("_HasGlass");
         static readonly int FillLineId = Shader.PropertyToID("_FillLine");
         static readonly int LiquidColorId = Shader.PropertyToID("_LiquidColor");
+        static readonly int LiquidLayersId = Shader.PropertyToID("_LiquidLayers");
+        static readonly int LiquidLayerCountId = Shader.PropertyToID("_LiquidLayerCount");
 
         Camera viewer;
         Mesh quad;
@@ -24,6 +27,10 @@ namespace TipsyXR.Presentation
         MeshRenderer rendererForArt;
         MaterialPropertyBlock artProperties;
         DrinkVessel vessel;
+        Vector4[] liquidLayers;
+        float shownFill = -1f;
+        Color shownColor;
+        int shownLayerCount;
 
         public static bool AddBottle(Transform body, Camera viewer, string ingredientId, float width,
             float height, Vector3 localCenter, Transform spout = null)
@@ -142,20 +149,71 @@ namespace TipsyXR.Presentation
             var mix = vessel.Mix;
             if (mix == null) return;
             float volume = mix.TotalMl;
-            float fillLine = 0f;
+            float fillLine = volume > .001f ? PixelFillHeight(mix.FillRatio) : 0f;
             Color color = Color.black;
+            int layerCount = 0;
+            bool layersChanged = false;
             if (volume > .001f)
             {
-                color = Color.clear;
+                bool showLayers = mix.Ingredients.Count > 1 && !mix.ProcessingTags.Contains("shaken");
+                bool linear = showLayers && QualitySettings.activeColorSpace == ColorSpace.Linear;
+                Color weightedColor = Color.clear;
+                Color topColor = Color.clear;
+                float cumulativeVolume = 0f;
+                float topVolume = 0f;
                 foreach (var ingredient in mix.Ingredients)
-                    color += DrinkVessel.IngredientColor(ingredient.Key) * (ingredient.Value / volume);
-                // Step the liquid surface in whole source pixels instead of subpixel strips.
-                fillLine = Mathf.Round(Mathf.Lerp(5f, 69f, mix.FillRatio)) / 78f;
+                {
+                    float amount = ingredient.Value;
+                    if (!(amount > 0f) || float.IsInfinity(amount)) continue;
+                    Color ingredientColor = DrinkVessel.IngredientColor(ingredient.Key);
+                    weightedColor += ingredientColor * amount;
+                    if (!showLayers) continue;
+
+                    // AddLiquid keeps one entry per ingredient. Its first pour sets
+                    // the band's position; topping up that ingredient widens it.
+                    cumulativeVolume += amount;
+                    if (layerCount < MaximumLiquidLayers - 1)
+                    {
+                        layersChanged |= SetLiquidLayer(layerCount++, ingredientColor,
+                            PixelFillHeight(cumulativeVolume / mix.CapacityMl), linear);
+                    }
+                    else
+                    {
+                        topColor += ingredientColor * amount;
+                        topVolume += amount;
+                    }
+                }
+
+                if (topVolume > 0f)
+                    layersChanged |= SetLiquidLayer(layerCount++, topColor / topVolume, fillLine, linear);
+
+                color = weightedColor / volume;
             }
+
+            if (!layersChanged && shownFill == fillLine && shownColor == color && shownLayerCount == layerCount) return;
+            shownFill = fillLine;
+            shownColor = color;
+            shownLayerCount = layerCount;
             artProperties.SetFloat(FillLineId, fillLine);
             artProperties.SetColor(LiquidColorId, color);
+            artProperties.SetFloat(LiquidLayerCountId, layerCount);
+            if (layersChanged) artProperties.SetVectorArray(LiquidLayersId, liquidLayers);
             rendererForArt.SetPropertyBlock(artProperties);
         }
+
+        bool SetLiquidLayer(int index, Color color, float height, bool linear)
+        {
+            liquidLayers ??= new Vector4[MaximumLiquidLayers];
+            // SetVectorArray uploads raw numbers, unlike SetColor in a linear project.
+            if (linear) color = color.linear;
+            var packed = new Vector4(color.r, color.g, color.b, height);
+            if (liquidLayers[index] == packed) return false;
+            liquidLayers[index] = packed;
+            return true;
+        }
+
+        // Match both the surface and band boundaries to whole pixels in the glass art.
+        static float PixelFillHeight(float ratio) => Mathf.Round(Mathf.Lerp(5f, 69f, ratio)) / 78f;
 
         // Asset-space bounds and opening anchors in the untouched 100 × 100 PNGs.
         // They account for transparent padding without requiring readable textures at runtime.

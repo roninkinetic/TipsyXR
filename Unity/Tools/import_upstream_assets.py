@@ -47,6 +47,11 @@ PIXEL_COPIES = {
     },
     "Garnishes/shaker.png": "Assets/Items/shaker.png",
     "Garnishes/ice_bucket.png": "Assets/Items/Ice_Bucket.png",
+    "Garnishes/knife.png": "Assets/Items/Ingreidents/Knife.png",
+    "Minigames/rod.png": "Assets/Items/Ingreidents/Fishing_Rod.png",
+    "Minigames/blood.png": "Assets/Items/Ingreidents/Blood.png",
+    "Minigames/fish.png": "Assets/NPC/UI/fish.png",
+    "NPC/Fishy-Sheet.png": "Assets/NPC/Fish/Fishy-Sheet.png",
     # The GLB's front counter uses Furniture Wood, sourced from Wood049.
     "Environment/Counter.png": "Assets/3D/bar_Wood049_1K-PNG_Color.png",
     **{
