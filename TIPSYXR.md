@@ -6,7 +6,7 @@ The upstream Godot project is preserved byte-for-byte. All implementation is add
 
 ## Current scope
 
-The Unity bar keeps the original booth layout, pixel-art patrons, labelled bottles, layered shot glass, garnish sprites, title art, and Merchant Copy typeface. Patrons and the serve coaster are in front. Turn around to the bottle shelves and prep counter to pour and finish the drink, then carry it back to the patron. Props use physical colliders for hand-tracked grabs, tilt pouring, motion-based shaking, and serving. All 26 recipe definitions and the ported composition and scoring rules are included. A desktop interaction preview is available.
+The Unity bar keeps the original booth layout, pixel-art patrons, labelled bottles, layered shot glass, garnish sprites, title art, and Merchant Copy typeface. Each seat has its own serving pad in front of the patron. Turn around to the bottle shelves and prep counter to pour and finish the drink, then carry it back to the patron. Props use physical colliders for hand-tracked grabs, tilt pouring, motion-based shaking, and serving. All 26 recipe definitions and the ported composition and scoring rules are included. A desktop interaction preview is available.
 
 VR and MR share the same bar, drink, and current order. Both modes are on the Bar Setup card, which shows the active mode. At launch, the first tracked headset pose places the bar in front of the player at the saved height. TipsyXR restores the chosen mode on a tracked headset. The room stays visible until the Meta passthrough layer is ready. If passthrough stops, the opaque room returns while the app tries to recover it.
 
@@ -81,7 +81,7 @@ Desktop preview starts without an XR loader. For a connected Quest Link headset,
 - Tip a held glass into the rear sink. The stream follows the rim while the glass stays tipped over the basin and splashes inside the drain. Deliberately releasing a glass over the basin empties it with a splash. Tilt a bottle above the glass to pour, and use a shallow angle for a slower top-up.
 - For draft beer, use the tap on the left prep counter under the drink shelf. Hold a glass under the spout with one hand. Pinch the handle with the other hand and pull it toward you, then release to stop the flow. The drip tray catches beer when there’s no glass under the spout.
 - The shaker, knife, ice shaver, and fishing rod start on the rear prep bar. The shaker keeps its angle when you pick it up and settles where you set it down on the counter. The other tools return to their holders on release. Pick up a tool to start its activity or use **MINIGAMES** to open the lessons.
-- Keep the hand holding the glass in view as you turn back to the patron. Hold the upright glass over **SERVE** until the coaster says **RELEASE**, then open the pinch to submit it.
+- Keep the hand holding the glass in view as you turn back to the patron. Hold the upright glass over the highlighted pad with their name. Open the pinch when the pad says **RELEASE**. A glass placed on a waiting or empty seat's pad stays on the counter with its contents.
 - **PLACE BAR**, **LOWER**, and **RAISE** adjust the station without moving the tracked headset. Height calibration is saved on the headset. **RESTOCK** returns the tools and fruit to their holders and refills the bottles and draft tap while preserving the drink. **RESET DRINK** empties the glass and shaker.
 
 ## Build and validate

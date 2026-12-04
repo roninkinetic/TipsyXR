@@ -70,7 +70,7 @@ namespace TipsyXR.Gameplay
             => RestoreTicket(new Ticket(GinTutorialRecipe(), false, practice, null, TutorialInstructions));
 
         const string TutorialInstructions = "Shake, pour into a glass, then add a lemon slice.";
-        const string OrderInstructions = "Match the recipe. Release on SERVE.";
+        const string OrderInstructions = "Match the recipe. Use the lit SERVE pad.";
 
         static RecipeDefinition GinTutorialRecipe()
         {

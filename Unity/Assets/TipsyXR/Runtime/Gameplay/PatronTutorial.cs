@@ -158,7 +158,7 @@ namespace TipsyXR.Gameplay
                 retryHint = null;
                 if (mix.Garnishes.Contains(OrderManager.TutorialSlice))
                 {
-                    const string guidance = "Turn back to Shark with the glass.\nRelease it over SERVE.";
+                    const string guidance = "Turn back to Shark with the glass.\nRelease it over SERVE on his pad.";
                     SetCard(PatronStage.Serve, "5 / SERVE SHARK", guidance);
                 }
                 else SetCard(PatronStage.AddLemon, "4 / ADD A LEMON SLICE",

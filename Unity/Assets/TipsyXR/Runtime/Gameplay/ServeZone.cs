@@ -11,10 +11,12 @@ namespace TipsyXR.Gameplay
         readonly Dictionary<DrinkVessel, int> inside = new Dictionary<DrinkVessel, int>();
         readonly List<DrinkVessel> candidates = new List<DrinkVessel>();
         readonly HashSet<DrinkVessel> dropped = new HashSet<DrinkVessel>();
+        int placementRevision;
 
         void Awake() { GetComponent<Collider>().isTrigger = true; }
         void OnTriggerEnter(Collider other)
         {
+            if (!isActiveAndEnabled) return;
             var vessel = other.GetComponentInParent<DrinkVessel>();
             if (!vessel || vessel.IsShaker) return;
             inside.TryGetValue(vessel, out int count);
@@ -40,21 +42,31 @@ namespace TipsyXR.Gameplay
             if (CanServeAtPlacement(vessel)) dropped.Add(vessel);
         }
 
+        internal void ClearPendingDrops()
+        {
+            dropped.Clear();
+            placementRevision++;
+        }
+
         void FixedUpdate()
         {
             if (dropped.Count == 0) return;
+            int revision = placementRevision;
             candidates.Clear();
             candidates.AddRange(dropped);
             dropped.Clear();
             foreach (var vessel in candidates)
-                if (Orders && !Orders.CurrentOrderComplete && vessel && !vessel.Grab.IsHeld && vessel.Mix.TotalMl > .1f)
-                    Orders.Submit(vessel);
+            {
+                if (revision != placementRevision || !Orders || Orders.CurrentOrderComplete) break;
+                if (vessel && !vessel.Grab.IsHeld) Orders.Submit(vessel);
+            }
             candidates.Clear();
         }
 
         public bool CanServeAtPlacement(DrinkVessel vessel)
         {
-            if (!isActiveAndEnabled || !Orders || Orders.CurrentOrderComplete || !vessel || vessel.IsShaker || vessel.Mix.TotalMl <= .1f)
+            if (!isActiveAndEnabled || !Orders || Orders.CurrentOrderComplete || !vessel || vessel.IsShaker ||
+                !vessel.IsLiquidAvailable || vessel.Mix.TotalMl <= .1f)
                 return false;
             var body = vessel.Grab.Body;
             Vector3 placement = transform.InverseTransformPoint(body.position);
@@ -74,7 +86,7 @@ namespace TipsyXR.Gameplay
             foreach (var vessel in inside.Keys)
                 if (vessel && vessel.Grab) vessel.Grab.Dropped -= OnDropped;
             inside.Clear();
-            dropped.Clear();
+            ClearPendingDrops();
         }
     }
 }

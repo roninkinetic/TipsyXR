@@ -15,9 +15,8 @@ namespace TipsyXR
         readonly List<Grabbable> stationProps = new();
         readonly List<PourBottle> shelfBottles = new();
         DrinkSink drinkSink;
-        ServeZone serviceZone;
         GameObject notificationCard, prepNotificationCard, fillCard;
-        TextMesh notification, prepNotification, modeStatus, fillNumbers, fillHint, serveLabel;
+        TextMesh notification, prepNotification, modeStatus, fillNumbers, fillHint;
         Transform fillBar, targetMark;
         float notificationUntil, nextFeedbackRefresh;
 
@@ -91,12 +90,7 @@ namespace TipsyXR
             bool openTicket = Orders.CurrentRecipe != null && !Orders.CurrentOrderComplete;
             bool ready = openTicket && (HandCanServe(LeftHand) || HandCanServe(RightHand))
                 && (!patronTutorial.Visible || patronTutorial.Stage != PatronStage.Greeting);
-            string serveText = ready ? "RELEASE" : "SERVE";
-            if (serveLabel.text != serveText)
-            {
-                serveLabel.text = serveText;
-                serveLabel.color = ready ? ReadyInk : Ink;
-            }
+            if (showingReleaseCue != ready) RefreshServingPads(ready);
 
             bool showFill = openTicket && !activityRunning && (!patronTutorial.Visible
                 || patronTutorial.Stage != PatronStage.Greeting);
@@ -158,14 +152,11 @@ namespace TipsyXR
             return targetReached ? "PICK UP AND SHAKE" : tutorial ? "TOP UP TO FILL MARK" : "TOP UP OR SHAKE";
         }
 
-        bool HandCanServe(XRHand hand) => hand.HeldObject &&
-            hand.HeldObject.TryGetComponent<DrinkVessel>(out var vessel) && serviceZone.CanServeAtPlacement(vessel);
-
         void OnGlassDropped(Grabbable item)
         {
             var vessel = item.GetComponent<DrinkVessel>();
             drinkSink.NotifyGlassReleased(vessel);
-            serviceZone.NotifyGlassReleased(vessel);
+            if (activeServingZone) activeServingZone.NotifyGlassReleased(vessel);
         }
 
         void RecoverDroppedProps()

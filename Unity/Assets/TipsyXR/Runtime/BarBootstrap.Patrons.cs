@@ -10,29 +10,24 @@ namespace TipsyXR
         const float FirstPatronHandoff = 3f;
         readonly PatronProfile[] seatedPatrons = new PatronProfile[PatronSeatCount];
         readonly PatronArt[] seatArt = new PatronArt[PatronSeatCount];
-        readonly TextMesh[] seatLabels = new TextMesh[PatronSeatCount];
         PatronArt patronArt;
         int activePatronSeat = -1, nextPatronSeat;
         float waitingPatronIn = -1f, firstPatronHandoffIn = -1f;
+
+        static float PatronSeatX(int seat) => (seat - 1.5f) * .61f;
 
         void BuildPatron(Transform root, Transform counter)
         {
             // The original sprites end at the torso. Keep that cut below the far edge.
             Vector3 farRim = root.InverseTransformPoint(counter.TransformPoint(new Vector3(0f, .5f, .5f)));
             Vector3 baseline = farRim + new Vector3(0f, -.054f, .018f);
-            patronArt = BuildPortrait(root, "Bar patron", baseline - .10f * Vector3.right);
+            patronArt = BuildPortrait(root, "Bar patron", baseline + PatronSeatX(SharkSeat) * Vector3.right);
             for (int i = 0; i < PatronSeatCount; i++)
             {
                 var seat = Child($"Patron seat {i + 1}", root);
-                seat.localPosition = baseline + (i - 1.5f) * .61f * Vector3.right;
+                seat.localPosition = baseline + PatronSeatX(i) * Vector3.right;
                 seatArt[i] = BuildPortrait(seat, "Portrait", Vector3.zero);
                 seatArt[i].transform.localScale = Vector3.one * .75f;
-
-                var card = Child("Seat card", seat);
-                card.localPosition = new Vector3(0f, .074f, -.17f);
-                card.localRotation = Quaternion.Euler(48f, 0, 0);
-                Card(card, "Seat paper", new Vector2(.215f, .067f), wheat, .005f);
-                seatLabels[i] = Text("Name and order status", card, new Vector3(0f, 0f, -.011f), "", .029f, Ink);
                 seat.gameObject.SetActive(false);
             }
         }
@@ -103,6 +98,7 @@ namespace TipsyXR
 
         void ShowPatronLine(int speakingSeat = -1)
         {
+            RefreshServingPads();
             bool tutorial = Orders.IsGinTutorial;
             patronArt.gameObject.SetActive(tutorial);
             patronArt.ListenForOrders(tutorial ? Orders : null);
@@ -126,8 +122,6 @@ namespace TipsyXR
                 art.ListenForOrders(active ? Orders : null);
                 if (!occupied) continue;
                 art.Show(patron.Id);
-                seatLabels[i].text = patron.DisplayName + (active ? "\nCURRENT ORDER" : "\nWAITING");
-                seatLabels[i].color = active ? ReadyInk : Ink;
                 if (i != speakingSeat) continue;
                 art.Speak();
                 audio?.Play(BarAudio.Cue.Entrance, art.transform);

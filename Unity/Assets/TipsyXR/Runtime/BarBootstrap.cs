@@ -175,17 +175,7 @@ namespace TipsyXR
             BuildPrepTicket();
             Orders.StartGinTutorial();
 
-            var serve = Shape("Serve zone", PrimitiveType.Cube, root, new Vector3(.38f, .94f, .64f), new Vector3(.24f, .07f, .23f), wheat);
-            serve.GetComponent<Renderer>().enabled = false;
-            serviceZone = serve.AddComponent<ServeZone>();
-            serviceZone.Orders = Orders;
-            audio.WatchOrders(Orders, serve.transform);
-            var coaster = Child("Serving ticket", root);
-            coaster.localPosition = new Vector3(.38f, .911f, .64f);
-            coaster.localRotation = Quaternion.Euler(90, 0, 0);
-            Card(coaster, "Serving paper", new Vector2(.23f, .205f), wheat);
-            serveLabel = Text("Serve label", coaster, new Vector3(.015f, -.065f, -.014f), "SERVE", .047f, Ink);
-            PixelArt(coaster, "Serve arrow", Art + "UI/Green_Arrow", new Vector3(0, .04f, -.018f), .041f, .048f);
+            BuildServingPads(root);
             BuildPatron(root, counter.transform);
         }
 

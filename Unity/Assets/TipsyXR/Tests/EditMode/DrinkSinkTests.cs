@@ -142,6 +142,44 @@ namespace TipsyXR.Tests
             Assert.That(zone.Orders.Cash, Is.EqualTo(serves ? 15 : 0));
         }
 
+        [TestCase(false)]
+        [TestCase(true)]
+        public void CoasterClearsOldPlacementsWhenItsTicketChanges(bool changeDuringService)
+        {
+            var coaster = Create("Coaster");
+            coaster.AddComponent<BoxCollider>().size = new Vector3(.24f, .10f, .23f);
+            var zone = coaster.AddComponent<ServeZone>();
+            var orders = Create("Orders").AddComponent<OrderManager>();
+            zone.Orders = orders;
+            orders.StartGinTutorial();
+            var clear = typeof(ServeZone).GetMethod("ClearPendingDrops", Callback);
+            orders.OrderChanged += () => clear.Invoke(zone, null);
+
+            var drinks = new[] { CreateVessel("First glass", 250f, "shot"), CreateVessel("Second glass", 250f, "shot") };
+            var notify = typeof(ServeZone).GetMethod("NotifyGlassReleased", Callback);
+            for (int i = 0; i < drinks.Length; i++)
+            {
+                var drink = drinks[i];
+                drink.GetComponent<BoxCollider>().size = new Vector3(.116f, .20f, .116f);
+                drink.transform.position = new Vector3((i - .5f) * .12f, .14f, 0f);
+                drink.Mix.AddLiquid("gin", 112.5f);
+                drink.Mix.AddLiquid("rum", 112.5f);
+                drink.Mix.AddProcessing("shaken");
+                drink.Mix.Garnishes.Add("lemon_sliced");
+                Physics.SyncTransforms();
+                Assert.That(zone.CanServeAtPlacement(drink), Is.True);
+                notify.Invoke(zone, new object[] { drink });
+            }
+
+            if (changeDuringService) orders.OrderServed += _ => orders.StartGinTutorial();
+            else orders.StartGinTutorial();
+            typeof(ServeZone).GetMethod("FixedUpdate", Callback).Invoke(zone, null);
+
+            Assert.That(orders.CurrentOrderComplete, Is.False);
+            Assert.That(orders.ServedCount, Is.EqualTo(changeDuringService ? 1 : 0));
+            Assert.That(drinks[0].Mix.TotalMl + drinks[1].Mix.TotalMl, Is.EqualTo(changeDuringService ? 225f : 450f));
+        }
+
         GameObject Create(string name)
         {
             var instance = new GameObject(name);
