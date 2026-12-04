@@ -70,13 +70,20 @@ namespace TipsyXR.Gameplay
             FillVisual.localPosition = fillPosition - Vector3.up * fillScale.y * (1f - fraction);
             if (!fillRenderer || fraction == 0f) return;
             if (fillProperties == null) fillProperties = new MaterialPropertyBlock();
+            var color = MixedLiquidColor();
+            fillProperties.SetColor("_BaseColor", color);
+            fillProperties.SetColor("_Color", color);
+            fillRenderer.SetPropertyBlock(fillProperties);
+        }
+
+        internal Color MixedLiquidColor()
+        {
+            if (Mix == null || Mix.TotalMl <= 0f) return LiquidColor;
             var color = Color.clear;
             foreach (var ingredient in Mix.Ingredients)
                 color += IngredientColor(ingredient.Key) * (ingredient.Value / Mix.TotalMl);
             color.a = 1f;
-            fillProperties.SetColor("_BaseColor", color);
-            fillProperties.SetColor("_Color", color);
-            fillRenderer.SetPropertyBlock(fillProperties);
+            return color;
         }
 
         public static Color IngredientColor(string ingredient)

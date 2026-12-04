@@ -1,11 +1,12 @@
 using System;
 using System.Collections.Generic;
 using TipsyXR.Interaction;
+using TipsyXR.Presentation;
 using UnityEngine;
 
 namespace TipsyXR.Gameplay
 {
-    [RequireComponent(typeof(BoxCollider))]
+    [RequireComponent(typeof(BoxCollider), typeof(SinkDumpEffect))]
     public sealed class DrinkSink : MonoBehaviour
     {
         const float HalfOpeningWidth = .164f;
@@ -17,10 +18,12 @@ namespace TipsyXR.Gameplay
 
         readonly Dictionary<DrinkVessel, int> inside = new();
         readonly List<DrinkVessel> nearby = new();
+        SinkDumpEffect dumpEffect;
 
         void Awake()
         {
             var trigger = GetComponent<BoxCollider>();
+            dumpEffect = GetComponent<SinkDumpEffect>();
             trigger.isTrigger = true;
             trigger.center = new Vector3(0f, .15f, 0f);
             // A tilted glass can be mostly outside the basin while its mouth is above it.
@@ -59,7 +62,7 @@ namespace TipsyXR.Gameplay
                 if (!vessel.Grab || !vessel.Grab.IsHeld ||
                     Vector3.Dot(vessel.Grab.GetTrackedRotation() * Vector3.up, transform.up) > InvertedThreshold) continue;
 
-                Vector3 localMouth = vessel.Mouth ? vessel.transform.InverseTransformPoint(vessel.Mouth.position) : Vector3.up * .12f;
+                Vector3 localMouth = LocalMouth(vessel);
                 if (OverBasin(vessel.Grab.GetTrackedPoint(localMouth))) Empty(vessel);
             }
             nearby.Clear();
@@ -83,9 +86,23 @@ namespace TipsyXR.Gameplay
             var mix = vessel.Mix;
             if (mix == null || (mix.TotalMl <= .001f && mix.OverflowMl <= .001f && !mix.HasIce &&
                 mix.Garnishes.Count == 0 && mix.ProcessingTags.Count == 0)) return;
+
+            if (dumpEffect && mix.TotalMl > .001f)
+            {
+                var grab = vessel.Grab;
+                var localMouth = LocalMouth(vessel);
+                var opening = grab.IsHeld ? grab.GetTrackedPoint(localMouth) : grab.Body.position +
+                    grab.Body.rotation * Vector3.Scale(localMouth, vessel.transform.lossyScale);
+                var drain = transform.TransformPoint(new Vector3(0f, -.022f, .025f));
+                dumpEffect.Play(opening, drain, vessel.MixedLiquidColor(), mix.TotalMl,
+                    grab.IsHeld ? vessel.Mouth : null, splashOnly: !grab.IsHeld);
+            }
             vessel.ClearDrink();
             Drained?.Invoke(vessel);
         }
+
+        static Vector3 LocalMouth(DrinkVessel vessel) => vessel.Mouth
+            ? vessel.transform.InverseTransformPoint(vessel.Mouth.position) : Vector3.up * .12f;
 
         void OnDisable()
         {

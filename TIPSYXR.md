@@ -77,7 +77,7 @@ Desktop preview starts without an XR loader. For a connected Quest Link headset,
 - The white hands use Unity XR Hands’ articulated Meta Quest sample meshes at 20% opacity. The meshes import locally from the pinned package.
 - Pinch thumb to middle finger to pick up a prop. Aim first to pull a nearby bottle or glass into your hand from its shelf. Open that pinch to release the prop.
 - Turn around to prep. Move a clean glass from the shelf to the worktop and another appears. Pick up a glass or pour into it to choose it for finishing. The fill guide follows that glass and shows the ticket goal and spill feedback.
-- Tip a held glass into the rear sink or deliberately release it over the basin to empty it. Tilt a bottle above the glass to pour, and use a shallow angle for a slower top-up.
+- Tip a held glass into the rear sink to see the drink stream into the drain. Deliberately releasing a glass over the basin empties it with a splash. Tilt a bottle above the glass to pour, and use a shallow angle for a slower top-up.
 - Open **MINIGAMES > SHAKE** after adding two ingredients. Hold the shaker and adjust your rhythm so its icon stays in the green band for three seconds. The gold bar shows your progress.
 - Keep the hand holding the glass in view as you turn back to the patron. Hold the upright glass over **SERVE** until the coaster says **RELEASE**, then open the pinch to submit it.
 - **PLACE BAR**, **LOWER**, and **RAISE** adjust the station without moving the tracked headset. Height calibration is saved on the headset. Dropped tools return automatically, and **RESTOCK** returns the tools and refills the house bottles while preserving the drink. **RESET DRINK** empties the glass.
