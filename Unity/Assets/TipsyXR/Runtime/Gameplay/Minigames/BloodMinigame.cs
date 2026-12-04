@@ -13,6 +13,8 @@ namespace TipsyXR.Gameplay.Minigames
         const float MaximumCellMl = 25f;
         const float FirstSpawn = .45f;
         const float SpawnInterval = .57f;
+        const float FeedbackSeconds = .85f;
+        const string TimingHint = "Hit when the rings meet";
 
         static readonly Vector2[] TargetSlots =
         {
@@ -28,6 +30,7 @@ namespace TipsyXR.Gameplay.Minigames
         public event Action<Vector3> TargetHit;
 
         readonly List<BloodTimingTarget> targets = new();
+        readonly MinigameInput input = new MinigameInput();
         Transform targetParent;
         TextMesh readout;
         PourBottle bottle;
@@ -35,18 +38,20 @@ namespace TipsyXR.Gameplay.Minigames
         Material darkInk, redInk, goldInk;
         Sprite dropSprite;
         Material dropMaterial;
-        float elapsed;
+        float elapsed, feedbackUntil;
         int spawned;
         string feedback;
         string displayedMessage;
         int displayedSeconds = -1, displayedDrops = -1;
 
-        public void Configure(Transform targetsCenter, TextMesh display, PourBottle supply, Action<float> onCompleted)
+        public void Configure(Transform targetsCenter, TextMesh display, PourBottle supply, Action<float> onCompleted,
+            Func<bool> inputReady = null)
         {
             targetParent = targetsCenter;
             readout = display;
             bottle = supply;
             completed = onCompleted;
+            input.Configure(inputReady);
             darkInk = MinigameDialArt.Ink(new Color32(105, 54, 40, 255));
             redInk = MinigameDialArt.Ink(new Color32(165, 40, 38, 255));
             goldInk = MinigameDialArt.Ink(new Color32(199, 125, 35, 255));
@@ -69,8 +74,9 @@ namespace TipsyXR.Gameplay.Minigames
             spawned = 0;
             CollectedDrops = 0;
             EarnedMl = RefilledMl = 0f;
-            feedback = "Hit when the rings meet";
-            UpdateReadout(feedback);
+            feedbackUntil = 0f;
+            input.Reset();
+            UpdateReadout(TimingHint);
         }
 
         public void Cancel()
@@ -84,6 +90,11 @@ namespace TipsyXR.Gameplay.Minigames
         void Update()
         {
             if (!IsRunning) return;
+            if (!input.IsReady())
+            {
+                UpdateReadout(MinigameInput.Paused);
+                return;
+            }
             elapsed += Time.deltaTime;
             if (elapsed >= TimeLimit)
             {
@@ -102,7 +113,7 @@ namespace TipsyXR.Gameplay.Minigames
                 spawned++;
             }
             if (spawned == CellCount && targets.Count == 0) Finish();
-            else UpdateReadout(feedback);
+            else UpdateReadout(elapsed < feedbackUntil ? feedback : TimingHint);
         }
 
         void SpawnTarget(Vector2 position, float age)
@@ -118,7 +129,7 @@ namespace TipsyXR.Gameplay.Minigames
 
         void Collect(BloodTimingTarget target)
         {
-            if (!IsRunning) return;
+            if (!IsRunning || !input.IsReady()) return;
             int index = targets.IndexOf(target);
             if (index < 0) return;
 
@@ -138,6 +149,7 @@ namespace TipsyXR.Gameplay.Minigames
                 TargetHit?.Invoke(target.transform.position);
             }
             else feedback = "Too early";
+            feedbackUntil = elapsed + FeedbackSeconds;
             RemoveAt(index);
             if (spawned == CellCount && targets.Count == 0) Finish();
             else UpdateReadout(feedback);

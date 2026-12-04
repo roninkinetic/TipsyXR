@@ -24,8 +24,9 @@ namespace TipsyXR.Gameplay.Minigames
         Transform progressFill;
         Action<bool> completed;
         readonly ShakerStroke stroke = new ShakerStroke();
+        readonly MinigameInput input = new MinigameInput();
         XRHand previousHand;
-        bool keyboard, started;
+        bool keyboard, started, interrupted;
         int lastKey;
         int displayedTenths = -1;
         string displayedHint;
@@ -34,10 +35,11 @@ namespace TipsyXR.Gameplay.Minigames
         public bool IsRunning { get; private set; }
         public float Level { get; private set; }
         public float HeldInBand { get; private set; }
+        public string ResultMessage { get; private set; }
         public event Action Pumped;
 
         public void Configure(Grabbable shaker, DrinkVessel drink, TextMesh status, SpriteRenderer positionMarker,
-            Transform progress, float travel, float height, Action<bool> finish)
+            Transform progress, float travel, float height, Action<bool> finish, Func<bool> inputReady = null)
         {
             tool = shaker;
             cup = drink;
@@ -49,25 +51,43 @@ namespace TipsyXR.Gameplay.Minigames
             progressBottom = progressFill.localPosition.y;
             trackHeight = height;
             completed = finish;
+            input.Configure(inputReady);
         }
 
         public void Begin(bool desktop)
         {
             keyboard = desktop;
             IsRunning = true;
-            started = false;
+            started = interrupted = false;
             Level = targetLevel = StartLevel;
             HeldInBand = elapsed = 0f;
             sinceLastPump = float.PositiveInfinity;
             lastKey = 0;
             previousHand = null;
+            input.Reset();
+            ResultMessage = null;
             Draw(WaitingHint(false));
         }
 
         void LateUpdate()
         {
             if (!IsRunning) return;
-            if (cup.Mix.Ingredients.Count < 2) { Finish(false); return; }
+            if (!input.IsReady(tool))
+            {
+                if (interrupted) return;
+                interrupted = true;
+                previousHand = null;
+                sinceLastPump = float.PositiveInfinity;
+                lastKey = 0;
+                Draw(MinigameInput.Paused);
+                return;
+            }
+            interrupted = false;
+            if (cup.Mix.Ingredients.Count < 2)
+            {
+                Finish(false, "Pour two different ingredients before shaking.");
+                return;
+            }
             float deltaTime = Time.deltaTime;
             bool held = SampleTrackedStroke(deltaTime);
 #if ENABLE_LEGACY_INPUT_MANAGER
@@ -109,6 +129,7 @@ namespace TipsyXR.Gameplay.Minigames
             {
                 previousHand = hand;
                 stroke.Reset(position);
+                if (!keyboard) sinceLastPump = float.PositiveInfinity;
             }
             else if (stroke.Sample(position, deltaTime)) Pump();
             return true;
@@ -136,8 +157,8 @@ namespace TipsyXR.Gameplay.Minigames
             string hint = !engaged ? "Grip the shaker" : Level > GoalMax ? "Slow down" :
                 buildingHold ? "Keep that rhythm" : "Shake a little faster";
             Draw(hint, buildingHold);
-            if (HeldInBand >= HoldSeconds) Finish(true);
-            else if (elapsed >= TimeLimit) Finish(false);
+            if (HeldInBand >= HoldSeconds) Finish(true, "Shaken. Serve when ready.");
+            else if (elapsed >= TimeLimit) Finish(false, "Time ran out. Use even strokes to stay in green.");
         }
 
         public static bool IsHoldingPace(float level, float timeSinceStroke) =>
@@ -165,9 +186,12 @@ namespace TipsyXR.Gameplay.Minigames
 
         public void Cancel() => IsRunning = false;
 
-        void Finish(bool success)
+        void OnDisable() => Cancel();
+
+        void Finish(bool success, string message)
         {
             IsRunning = false;
+            ResultMessage = message;
             if (success) cup.Mix.AddProcessing("shaken");
             completed?.Invoke(success);
         }

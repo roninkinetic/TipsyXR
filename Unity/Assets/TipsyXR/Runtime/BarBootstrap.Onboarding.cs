@@ -36,7 +36,7 @@ namespace TipsyXR
         void RefreshPatronCard()
         {
             patronCard.SetActive(patronTutorial.Visible && !guide.activeSelf && !selectedActivity.HasValue
-                && (!audioCard || !audioCard.activeSelf));
+                && (!audioCard || !audioCard.activeSelf) && (!recipeCard || !recipeCard.activeSelf));
             patronHeading.text = patronTutorial.Title;
             patronBody.text = Wrap(patronTutorial.Body, 36);
             patronContinue.gameObject.SetActive(!string.IsNullOrEmpty(patronTutorial.ActionLabel));
@@ -83,6 +83,7 @@ namespace TipsyXR
                 activityMenu.SetActive(false);
                 finishDrawer.SetActive(false);
                 audioCard.SetActive(false);
+                recipeCard.SetActive(false);
             }
             guide.SetActive(open);
             RefreshPatronCard();
@@ -94,6 +95,7 @@ namespace TipsyXR
             replayingFirstOrder = !patronTutorial.Visible && !Orders.IsGinTutorial;
             if (replayingFirstOrder)
             {
+                SaveCheckpoint();
                 patronTutorial.Replay();
                 CancelActivity();
                 ReleaseHands();

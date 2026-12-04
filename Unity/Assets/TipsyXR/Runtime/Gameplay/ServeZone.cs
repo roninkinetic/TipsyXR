@@ -10,7 +10,7 @@ namespace TipsyXR.Gameplay
         public OrderManager Orders;
         readonly Dictionary<DrinkVessel, int> inside = new Dictionary<DrinkVessel, int>();
         readonly List<DrinkVessel> candidates = new List<DrinkVessel>();
-        readonly HashSet<DrinkVessel> attempted = new HashSet<DrinkVessel>();
+        readonly HashSet<DrinkVessel> dropped = new HashSet<DrinkVessel>();
 
         void Awake() { GetComponent<Collider>().isTrigger = true; }
         void OnTriggerEnter(Collider other)
@@ -18,38 +18,55 @@ namespace TipsyXR.Gameplay
             var vessel = other.GetComponentInParent<DrinkVessel>();
             if (!vessel) return;
             inside.TryGetValue(vessel, out int count);
+            if (count == 0) vessel.Grab.Dropped += OnDropped;
             inside[vessel] = count + 1;
         }
         void OnTriggerExit(Collider other)
         {
             var vessel = other.GetComponentInParent<DrinkVessel>();
             if (!vessel || !inside.TryGetValue(vessel, out int count)) return;
-            if (count <= 1) { inside.Remove(vessel); attempted.Remove(vessel); }
+            if (count <= 1)
+            {
+                vessel.Grab.Dropped -= OnDropped;
+                inside.Remove(vessel);
+                dropped.Remove(vessel);
+            }
             else inside[vessel] = count - 1;
         }
+
+        void OnDropped(Grabbable item)
+        {
+            var vessel = item.GetComponent<DrinkVessel>();
+            if (CanServeAtPlacement(vessel)) dropped.Add(vessel);
+        }
+
         void FixedUpdate()
         {
-            if (!Orders) return;
+            if (dropped.Count == 0) return;
             candidates.Clear();
-            foreach (var entry in inside) candidates.Add(entry.Key);
+            candidates.AddRange(dropped);
+            dropped.Clear();
             foreach (var vessel in candidates)
-            {
-                if (!vessel) { inside.Remove(vessel); attempted.Remove(vessel); continue; }
-                if (vessel.Grab.IsHeld) { attempted.Remove(vessel); continue; }
-                if (attempted.Contains(vessel) || !CanServeAtPlacement(vessel)) continue;
-                attempted.Add(vessel);
-                Orders.Submit(vessel);
-            }
+                if (CanServeAtPlacement(vessel) && !vessel.Grab.IsHeld) Orders.Submit(vessel);
+            candidates.Clear();
         }
 
         public bool CanServeAtPlacement(DrinkVessel vessel)
         {
             if (!Orders || Orders.CurrentOrderComplete || !vessel || !inside.ContainsKey(vessel) || vessel.Mix.TotalMl <= .1f)
                 return false;
-            Vector3 placement = transform.InverseTransformPoint(vessel.transform.position);
+            var body = vessel.Grab.Body;
+            Vector3 placement = transform.InverseTransformPoint(body.position);
             return Mathf.Abs(placement.x) <= .55f && Mathf.Abs(placement.z) <= .55f
-                && Vector3.Dot(vessel.transform.up, transform.up) >= .72f;
+                && Vector3.Dot(body.rotation * Vector3.up, transform.up) >= .72f;
         }
-        void OnDisable() { inside.Clear(); attempted.Clear(); }
+
+        void OnDisable()
+        {
+            foreach (var vessel in inside.Keys)
+                if (vessel && vessel.Grab) vessel.Grab.Dropped -= OnDropped;
+            inside.Clear();
+            dropped.Clear();
+        }
     }
 }

@@ -2,8 +2,8 @@ using System;
 using TipsyXR.XR;
 using UnityEngine;
 using UnityEngine.XR;
-using UnityEngine.XR.OpenXR.Features.Interactions;
 using InputController = UnityEngine.InputSystem.XR.XRController;
+using InputPoseControl = UnityEngine.InputSystem.XR.PoseControl;
 
 namespace TipsyXR.Interaction
 {
@@ -23,8 +23,10 @@ namespace TipsyXR.Interaction
         public event Action<XRHand> TriggerPressed;
 
         readonly Collider[] nearby = new Collider[32];
+        readonly InteractionRay selectionRay = new InteractionRay();
         Vector3 previousPosition;
         Quaternion previousRotation;
+        InputDevice previousDevice;
         bool lastGrip, lastTrigger, previousPoseValid;
         bool gripNeedsRelease, triggerNeedsRelease, paused, focusLost;
         Ray? trackedAim;
@@ -41,6 +43,7 @@ namespace TipsyXR.Interaction
             }
 
             bool grip, trigger;
+            bool gripAvailable = true, triggerAvailable = true;
             bool tracked = simulation;
             trackedAim = null;
             if (simulation)
@@ -51,10 +54,15 @@ namespace TipsyXR.Interaction
             else
             {
                 var device = InputDevices.GetDeviceAtXRNode(HandNode);
-                grip = device.TryGetFeatureValue(CommonUsages.gripButton, out bool g) ? g
-                    : device.TryGetFeatureValue(CommonUsages.grip, out float gripValue) && gripValue > .65f;
-                trigger = device.TryGetFeatureValue(CommonUsages.triggerButton, out bool t) ? t
-                    : device.TryGetFeatureValue(CommonUsages.trigger, out float triggerValue) && triggerValue > .65f;
+                if (device.isValid && !device.Equals(previousDevice))
+                {
+                    InterruptInput();
+                    previousDevice = device;
+                }
+                gripAvailable = TryReadButton(device, CommonUsages.gripButton, CommonUsages.grip,
+                    lastGrip || gripNeedsRelease, out grip);
+                triggerAvailable = TryReadButton(device, CommonUsages.triggerButton, CommonUsages.trigger,
+                    lastTrigger || triggerNeedsRelease, out trigger);
                 bool hasPosition = device.TryGetFeatureValue(CommonUsages.devicePosition, out Vector3 position);
                 bool hasRotation = device.TryGetFeatureValue(CommonUsages.deviceRotation, out Quaternion rotation);
                 tracked = device.isValid && TrackedPose.Supports(device, TrackedPose.PositionAndRotation)
@@ -77,14 +85,24 @@ namespace TipsyXR.Interaction
 
             IsTracked = true;
             UpdateVelocity();
-            if (gripNeedsRelease) gripNeedsRelease = grip;
+            if (!gripAvailable)
+            {
+                gripNeedsRelease = true;
+                if (HeldObject)
+                {
+                    HeldObject.ResetHome();
+                    triggerNeedsRelease = true;
+                }
+            }
+            else if (gripNeedsRelease) gripNeedsRelease = grip;
             else if (grip && !lastGrip)
             {
                 if (!TryGrabNearest() && !simulation) TryGrabRemote();
             }
-            else if (!grip && lastGrip) ReleaseHeld();
+            else if (!grip && lastGrip) DropHeld();
 
-            if (triggerNeedsRelease) triggerNeedsRelease = trigger;
+            if (!triggerAvailable) triggerNeedsRelease = true;
+            else if (triggerNeedsRelease) triggerNeedsRelease = trigger;
             else if (trigger && !lastTrigger)
             {
                 if (!HeldObject) SelectRay();
@@ -95,12 +113,22 @@ namespace TipsyXR.Interaction
             UpdatePointer();
         }
 
+        static bool TryReadButton(InputDevice device, InputFeatureUsage<bool> button, InputFeatureUsage<float> axis,
+            bool wasPressed, out bool pressed)
+        {
+            if (device.TryGetFeatureValue(button, out pressed)) return true;
+            if (!device.TryGetFeatureValue(axis, out float value) || float.IsNaN(value) || float.IsInfinity(value)) return false;
+            pressed = value > (wasPressed ? .5f : .65f);
+            return true;
+        }
+
         void ReadTrackedAim()
         {
             var controller = HandNode == XRNode.LeftHand ? InputController.leftHand : InputController.rightHand;
-            if (controller is not OculusTouchControllerProfile.OculusTouchController touch) return;
+            var pointer = controller?.TryGetChildControl<InputPoseControl>("pointer");
+            if (pointer == null) return;
 
-            var aim = touch.pointer.ReadValue();
+            var aim = pointer.ReadValue();
             if (!aim.isTracked || (aim.trackingState & TrackedPose.PositionAndRotation) != TrackedPose.PositionAndRotation
                 || !TrackedPose.IsValid(aim.position, aim.rotation)) return;
 
@@ -112,13 +140,15 @@ namespace TipsyXR.Interaction
         void UpdateVelocity()
         {
             float dt = Mathf.Max(Time.unscaledDeltaTime, .001f);
-            if (previousPoseValid)
+            Vector3 displacement = transform.position - previousPosition;
+            // Reference-space changes can move every tracked pose at once.
+            if (previousPoseValid && displacement.sqrMagnitude < .20f)
             {
-                Velocity = Vector3.ClampMagnitude((transform.position - previousPosition) / dt, 3f);
+                Velocity = Vector3.ClampMagnitude(displacement / dt, 3f);
                 var delta = transform.rotation * Quaternion.Inverse(previousRotation);
                 delta.ToAngleAxis(out float degrees, out Vector3 axis);
                 if (degrees > 180f) degrees -= 360f;
-                AngularVelocity = axis.sqrMagnitude > .001f
+                AngularVelocity = axis.sqrMagnitude > .001f && Mathf.Abs(degrees) < 100f
                     ? Vector3.ClampMagnitude(axis.normalized * degrees * Mathf.Deg2Rad / dt, 10f)
                     : Vector3.zero;
             }
@@ -165,13 +195,17 @@ namespace TipsyXR.Interaction
                 throwObject ? AngularVelocity : Vector3.zero);
         }
 
+        public void DropHeld(bool throwObject = true)
+        {
+            if (HeldObject) HeldObject.Drop(throwObject ? Velocity : Vector3.zero,
+                throwObject ? AngularVelocity : Vector3.zero);
+        }
+
         internal void Detach(Grabbable item) { if (HeldObject == item) HeldObject = null; }
 
         public void SelectRay()
         {
-            if (!Physics.Raycast(Aim, out var hit, SelectDistance, InteractionLayers, QueryTriggerInteraction.Collide)) return;
-            foreach (var behaviour in hit.collider.GetComponentsInParent<MonoBehaviour>())
-                if (behaviour is IXRSelectable selectable) { selectable.Select(); return; }
+            if (selectionRay.TryFind(Aim, SelectDistance, InteractionLayers, out _, out var target)) target?.Select();
         }
 
         void UpdatePointer()
@@ -181,7 +215,7 @@ namespace TipsyXR.Interaction
             if (HeldObject) return;
             var ray = Aim;
             var end = ray.GetPoint(SelectDistance);
-            if (Physics.Raycast(ray, out var hit, SelectDistance, InteractionLayers, QueryTriggerInteraction.Collide)) end = hit.point;
+            if (selectionRay.TryFind(ray, SelectDistance, InteractionLayers, out var hit, out _)) end = hit.point;
             Pointer.positionCount = 2;
             Pointer.SetPosition(0, ray.origin);
             Pointer.SetPosition(1, end);

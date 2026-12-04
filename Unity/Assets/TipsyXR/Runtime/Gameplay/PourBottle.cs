@@ -26,7 +26,7 @@ namespace TipsyXR.Gameplay
         void Awake() { Grab = GetComponent<Grabbable>(); }
         void Start()
         {
-            initialMl = RemainingMl;
+            if (initialMl <= 0f) initialMl = RemainingMl;
             if (!Stream)
             {
                 var streamObject = new GameObject("Pour stream");
@@ -106,6 +106,14 @@ namespace TipsyXR.Gameplay
         }
 
         public void Refill() { RemainingMl = initialMl > 0f ? initialMl : 1000f; SpilledMl = 0f; }
+
+        public void RestoreSupply(float remaining)
+        {
+            if (float.IsNaN(remaining) || float.IsInfinity(remaining)) return;
+            // Capture the authored capacity even when restored before Start.
+            if (initialMl <= 0f) initialMl = RemainingMl;
+            RemainingMl = Mathf.Clamp(remaining, 0f, initialMl);
+        }
         void OnDisable() { IsPouring = IsSpilling = false; if (Stream) Stream.enabled = false; }
         void OnDestroy() { if (ownedStreamMaterial) Destroy(ownedStreamMaterial); }
     }

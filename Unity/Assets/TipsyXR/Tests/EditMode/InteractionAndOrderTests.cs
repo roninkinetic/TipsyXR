@@ -114,6 +114,70 @@ namespace TipsyXR.Tests
         }
 
         [Test]
+        public void SelectionPassesThroughGameplayTriggerButStopsAtSolidDivider()
+        {
+            var hand = Create("Pointing test hand").AddComponent<XRHand>();
+            hand.transform.position = new Vector3(52f, 8f, 40f);
+            var serveVolume = Create("Serving volume").AddComponent<BoxCollider>();
+            serveVolume.transform.position = hand.transform.position + Vector3.forward * .6f;
+            serveVolume.isTrigger = true;
+            var target = Create("Selectable target").AddComponent<RaySelectionProbe>();
+            target.transform.position = hand.transform.position + Vector3.forward * 1.7f;
+            target.gameObject.AddComponent<BoxCollider>().isTrigger = true;
+            Physics.SyncTransforms();
+
+            hand.SelectRay();
+            Assert.That(target.Selections, Is.EqualTo(1));
+
+            serveVolume.isTrigger = false;
+            Physics.SyncTransforms();
+            hand.SelectRay();
+            Assert.That(target.Selections, Is.EqualTo(1));
+        }
+
+        [Test]
+        public void TrackingSpaceJumpDoesNotBecomeThrowVelocity()
+        {
+            var hand = Create("Tracking jump test hand").AddComponent<XRHand>();
+            var update = typeof(XRHand).GetMethod("Update", BindingFlags.Instance | BindingFlags.NonPublic);
+            hand.SetSimulationPose(Vector3.zero, Quaternion.identity, false, false);
+            update.Invoke(hand, null);
+            hand.SetSimulationPose(Vector3.right * .02f, Quaternion.identity, false, false);
+            update.Invoke(hand, null);
+            Assert.That(hand.Velocity.sqrMagnitude, Is.GreaterThan(0f));
+
+            hand.SetSimulationPose(new Vector3(2f, 0f, 0f), Quaternion.Euler(0, 120f, 0), false, false);
+            update.Invoke(hand, null);
+
+            Assert.That(hand.Velocity, Is.EqualTo(Vector3.zero));
+            Assert.That(hand.AngularVelocity, Is.EqualTo(Vector3.zero));
+        }
+
+        [Test]
+        public void IntentionalDropPublishesLatestHandPoseAndDetachesOwnership()
+        {
+            var hand = Create("Intentional drop test hand").AddComponent<XRHand>();
+            var cup = CreateVessel();
+            hand.SetSimulationPose(Vector3.zero, Quaternion.identity, true, false);
+            Assert.That(hand.TryGrab(cup.Grab), Is.True);
+            var dropPosition = new Vector3(1.2f, .9f, .7f);
+            hand.SetSimulationPose(dropPosition, Quaternion.identity, false, false);
+            int drops = 0;
+            cup.Grab.Dropped += released =>
+            {
+                drops++;
+                Assert.That(hand.HeldObject, Is.Null);
+                Assert.That(released.IsHeld, Is.False);
+                Assert.That(Vector3.Distance(released.Body.position, dropPosition), Is.LessThan(.001f));
+            };
+
+            hand.DropHeld(false);
+            hand.DropHeld(false);
+
+            Assert.That(drops, Is.EqualTo(1));
+        }
+
+        [Test]
         public void PausingReturnsHeldDrinkHomeAndRequiresFreshGrip()
         {
             var hand = Create("Paused grip test hand").AddComponent<XRHand>();
@@ -124,6 +188,8 @@ namespace TipsyXR.Tests
             cup.gameObject.AddComponent<BoxCollider>().size = Vector3.one * .1f;
             cup.Grab.CaptureHome();
             cup.Mix.AddLiquid("gin", 80f);
+            int drops = 0;
+            cup.Grab.Dropped += _ => drops++;
             Physics.SyncTransforms();
             Assert.That(hand.TryGrab(cup.Grab), Is.True);
             cup.Grab.Body.position = location + Vector3.forward * .6f;
@@ -137,6 +203,7 @@ namespace TipsyXR.Tests
             Assert.That(cup.Grab.IsHeld, Is.False);
             Assert.That(Vector3.Distance(cup.Grab.Body.position, location + Vector3.forward * .06f), Is.LessThan(.001f));
             Assert.That(cup.Mix.TotalMl, Is.EqualTo(80f));
+            Assert.That(drops, Is.Zero);
 
             pause.Invoke(hand, new object[] { false });
             Physics.SyncTransforms();
@@ -189,6 +256,38 @@ namespace TipsyXR.Tests
         }
 
         [Test]
+        public void MinorRatioErrorDoesNotHideMissingRequiredShake()
+        {
+            var orders = CreateOrders();
+            orders.Display = Create("Order display").AddComponent<TextMesh>();
+            orders.SetRecipe("gum");
+            var cup = CreateVessel();
+            cup.Mix.AddLiquid("gin", 116f);
+            cup.Mix.AddLiquid("rum", 109f);
+
+            Assert.That(orders.Submit(cup), Is.False);
+            Assert.That(orders.Display.text, Does.Contain("Finish the shaker round."));
+            Assert.That(cup.Mix.TotalMl, Is.EqualTo(225f));
+        }
+
+        [Test]
+        public void ImperfectPaidServeExplainsTheMissingFinish()
+        {
+            var orders = CreateOrders();
+            orders.Display = Create("Order display").AddComponent<TextMesh>();
+            orders.SetRecipe("bishop");
+            var cup = CreateVessel();
+            cup.Mix.AddLiquid("spirit", 112.5f);
+            cup.Mix.AddLiquid("gin", 112.5f);
+            cup.Mix.AddProcessing("shaken");
+
+            Assert.That(orders.Submit(cup), Is.True);
+            Assert.That(orders.Display.text, Does.Contain("Served!"));
+            Assert.That(orders.Display.text, Does.Contain("Remember the ice."));
+            Assert.That(orders.Cash, Is.GreaterThan(0));
+        }
+
+        [Test]
         public void HeldCupCannotBeSubmittedUntilReleased()
         {
             var orders = CreateOrders();
@@ -204,6 +303,72 @@ namespace TipsyXR.Tests
             hand.ReleaseHeld(false);
             Assert.That(orders.Submit(cup), Is.True);
         }
+
+        [Test]
+        public void ServeZoneRequiresAnIntentionalDrop()
+        {
+            var orders = CreateOrders();
+            var cup = CreateVessel();
+            var zone = PutInServeZone(cup, orders);
+            var hand = Create("Serving hand").AddComponent<XRHand>();
+            cup.Mix.AddLiquid("gin", 225f);
+            TickServeZone(zone);
+            Assert.That(orders.LastResult, Is.Null);
+
+            Assert.That(hand.TryGrab(cup.Grab), Is.True);
+            hand.ReleaseHeld(false);
+            TickServeZone(zone);
+            Assert.That(orders.LastResult, Is.Null, "A cleanup release is not a serve gesture.");
+
+            Assert.That(hand.TryGrab(cup.Grab), Is.True);
+            hand.DropHeld(false);
+            TickServeZone(zone);
+            Assert.That(orders.CurrentOrderComplete, Is.True);
+            Assert.That(orders.Cash, Is.EqualTo(15));
+        }
+
+        [Test]
+        public void ACorrectionCanBeDroppedAgainWithoutLeavingTheCoaster()
+        {
+            var orders = CreateOrders();
+            var cup = CreateVessel();
+            var zone = PutInServeZone(cup, orders);
+            var hand = Create("Serving hand").AddComponent<XRHand>();
+            int attempts = 0;
+            orders.OrderServed += _ => attempts++;
+
+            cup.Mix.AddLiquid("gin", 100f);
+            Assert.That(hand.TryGrab(cup.Grab), Is.True);
+            hand.DropHeld(false);
+            TickServeZone(zone);
+            Assert.That(attempts, Is.EqualTo(1));
+            Assert.That(orders.CurrentOrderComplete, Is.False);
+
+            cup.Mix.AddLiquid("gin", 125f);
+            TickServeZone(zone);
+            Assert.That(attempts, Is.EqualTo(1), "Topping up a resting glass should not submit it again.");
+
+            Assert.That(hand.TryGrab(cup.Grab), Is.True);
+            hand.DropHeld(false);
+            TickServeZone(zone);
+            Assert.That(attempts, Is.EqualTo(2));
+            Assert.That(orders.CurrentOrderComplete, Is.True);
+        }
+
+        ServeZone PutInServeZone(DrinkVessel cup, OrderManager orders)
+        {
+            var coaster = Create("Serve coaster");
+            coaster.AddComponent<BoxCollider>();
+            var zone = coaster.AddComponent<ServeZone>();
+            zone.Orders = orders;
+            var cupCollider = cup.gameObject.AddComponent<BoxCollider>();
+            typeof(ServeZone).GetMethod("OnTriggerEnter", BindingFlags.Instance | BindingFlags.NonPublic)
+                .Invoke(zone, new object[] { cupCollider });
+            return zone;
+        }
+
+        static void TickServeZone(ServeZone zone) => typeof(ServeZone).GetMethod("FixedUpdate", BindingFlags.Instance | BindingFlags.NonPublic)
+            .Invoke(zone, null);
 
         [Test]
         public void ResetHomeFollowsMovedRotatedBarAndPreservesCupContents()
@@ -267,5 +432,12 @@ namespace TipsyXR.Tests
             Assert.That(cup.Mix.TotalMl, Is.EqualTo(250f));
             Assert.That(cup.Mix.OverflowMl, Is.EqualTo(20f));
         }
+    }
+
+    public sealed class RaySelectionProbe : MonoBehaviour, IXRSelectable
+    {
+        public int Selections { get; private set; }
+
+        public void Select() => Selections++;
     }
 }

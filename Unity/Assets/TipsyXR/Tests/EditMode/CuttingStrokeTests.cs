@@ -7,6 +7,15 @@ namespace TipsyXR.Tests
 {
     public sealed class CuttingStrokeTests
     {
+        [TestCase(.04f, .011f, true)]
+        [TestCase(.15f, .011f, false)]
+        [TestCase(.04f, .14f, false)]
+        public void CutsCannotBridgeATrackingJumpOrStalledFrame(float distance, float seconds, bool continuous)
+        {
+            Assert.That(CuttingStroke.IsContinuousMotion(Vector3.zero, Vector3.right * distance, seconds),
+                Is.EqualTo(continuous));
+        }
+
         [TestCase(.075f)]
         [TestCase(-.045f)]
         public void AStrokeOutsideTheContactDepthCannotCut(float height)

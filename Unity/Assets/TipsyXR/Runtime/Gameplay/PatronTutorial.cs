@@ -48,7 +48,9 @@ namespace TipsyXR.Gameplay
             useControllers = controllerMode;
             orders.OrderServed += OnOrderServed;
 
-            if (PlayerPrefs.GetInt(SeenKey) == 0)
+            bool resumeUnfinishedTutorial = orders.HasRestoredSnapshot && orders.IsGinTutorial && !orders.CurrentOrderComplete;
+            if (orders.HasRestoredSnapshot && !resumeUnfinishedTutorial) MarkSeen();
+            if (resumeUnfinishedTutorial || PlayerPrefs.GetInt(SeenKey) == 0)
             {
                 StartLesson();
                 return;

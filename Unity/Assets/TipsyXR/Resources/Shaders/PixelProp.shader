@@ -9,6 +9,7 @@ Shader "TipsyXR/PixelProp"
         _FillLine ("Fill Height", Range(0, 1)) = 0
         _LiquidColor ("Liquid Color", Color) = (1,1,1,1)
         _LiquidLayerCount ("Liquid Layer Count", Float) = 0
+        _Spectral ("Spectral Finish", Float) = 0
     }
     SubShader
     {
@@ -38,6 +39,7 @@ Shader "TipsyXR/PixelProp"
                 half _HasGlass;
                 float _FillLine;
                 float _LiquidLayerCount;
+                half _Spectral;
             CBUFFER_END
 
             struct Attributes
@@ -91,7 +93,18 @@ Shader "TipsyXR/PixelProp"
 
                 half under = sheen.a * (1.0h - outline.a);
                 half alpha = outline.a + under;
-                return half4((outline.rgb * outline.a + sheen.rgb * under) / max(alpha, .001h), alpha);
+                half3 result = (outline.rgb * outline.a + sheen.rgb * under) / max(alpha, .001h);
+                if (_Spectral > .5h)
+                {
+                    // The original spectral glass uses cyan and violet wisps
+                    // without moving the physical glass or its sprite outline.
+                    float2 cell = floor(input.uv * float2(73.0, 78.0)) / float2(73.0, 78.0);
+                    half wisp = .5h + .5h * sin(cell.y * 18.0 + _Time.y * 3.6 + sin(cell.x * 12.0 + _Time.y));
+                    half3 glow = lerp(half3(.45h, .92h, 1.0h), half3(.55h, .65h, 1.0h), wisp * .65h);
+                    half luma = dot(result, half3(.299h, .587h, .114h));
+                    result = lerp(result, glow * (.28h + luma * .82h), lerp(.30h, .53h, wisp));
+                }
+                return half4(result, alpha);
             }
             ENDHLSL
         }

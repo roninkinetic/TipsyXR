@@ -24,8 +24,10 @@ namespace TipsyXR.Tests
             {
                 var target = marker.AddComponent<BloodTimingTarget>();
                 Assert.That(target.Quality, Is.Zero);
+                Assert.That(target.InTimingWindow, Is.False);
                 Assert.That(target.Advance(1.74f), Is.True);
                 Assert.That(target.Quality, Is.GreaterThan(.95f));
+                Assert.That(target.InTimingWindow, Is.True);
                 Assert.That(target.Advance(.6f), Is.False);
             }
             finally

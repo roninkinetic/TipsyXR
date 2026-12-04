@@ -1,3 +1,5 @@
+using System;
+
 namespace TipsyXR.Gameplay
 {
     public enum PaceLevel { Relaxed, Steady, Busy }
@@ -17,8 +19,17 @@ namespace TipsyXR.Gameplay
         int streakCount, failedSubmissions;
 
         public PaceLevel Level { get; private set; } = PaceLevel.Steady;
+        public PaceChangeReason LastChangeReason { get; private set; }
         public int ServiceTarget => Timing.Target;
         public int NextPatronDelay => Timing.Arrival;
+
+        [Serializable]
+        public sealed class Snapshot
+        {
+            public PaceLevel level = PaceLevel.Steady;
+            public PaceChangeReason streak, lastChangeReason;
+            public int streakCount, failedSubmissions;
+        }
 
         (int Target, int Arrival) Timing => Level switch
         {
@@ -26,6 +37,34 @@ namespace TipsyXR.Gameplay
             PaceLevel.Busy => (65, 5),
             _ => (80, 8)
         };
+
+        public Snapshot CaptureSnapshot() => new Snapshot
+        {
+            level = Level,
+            streak = streak,
+            streakCount = streakCount,
+            failedSubmissions = failedSubmissions,
+            lastChangeReason = LastChangeReason
+        };
+
+        public bool TryRestoreSnapshot(Snapshot snapshot)
+        {
+            if (snapshot == null) return false;
+            Level = snapshot.level is PaceLevel.Relaxed or PaceLevel.Steady or PaceLevel.Busy ? snapshot.level : PaceLevel.Steady;
+            LastChangeReason = IsEvidence(snapshot.lastChangeReason) ? snapshot.lastChangeReason : PaceChangeReason.None;
+            failedSubmissions = Math.Max(0, Math.Min(snapshot.failedSubmissions, FailedSubmissionsForAssist));
+            ClearStreak();
+            if (failedSubmissions < FailedSubmissionsForAssist && IsEvidence(snapshot.streak) && snapshot.streakCount > 0)
+            {
+                streak = snapshot.streak;
+                int threshold = streak == PaceChangeReason.FastServices ? FastServicesToIncrease : ServicesToDecrease;
+                streakCount = Math.Min(snapshot.streakCount, threshold - 1);
+            }
+            return true;
+        }
+
+        static bool IsEvidence(PaceChangeReason reason) => reason is PaceChangeReason.FastServices or
+            PaceChangeReason.LongServices or PaceChangeReason.RepeatedCorrections;
 
         public PaceChangeReason RecordFailedSubmission()
         {
@@ -60,6 +99,13 @@ namespace TipsyXR.Gameplay
 
         public void DiscardOrder() => failedSubmissions = 0;
 
+        public PaceChangeReason RecordSkip()
+        {
+            bool neededCorrection = failedSubmissions > 0 && failedSubmissions < FailedSubmissionsForAssist;
+            DiscardOrder();
+            return neededCorrection ? RecordEvidence(PaceChangeReason.RepeatedCorrections, ServicesToDecrease) : PaceChangeReason.None;
+        }
+
         PaceChangeReason RecordEvidence(PaceChangeReason reason, int threshold)
         {
             if (streak != reason)
@@ -78,6 +124,7 @@ namespace TipsyXR.Gameplay
             if (nextLevel < (int)PaceLevel.Relaxed || nextLevel > (int)PaceLevel.Busy)
                 return PaceChangeReason.None;
             Level = (PaceLevel)nextLevel;
+            LastChangeReason = reason;
             return reason;
         }
 

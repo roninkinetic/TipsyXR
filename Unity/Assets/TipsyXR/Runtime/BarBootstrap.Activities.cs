@@ -91,7 +91,8 @@ namespace TipsyXR
             shaverTip.localPosition = StationToolArt.ShaverTip;
 
             cutting = station.gameObject.AddComponent<CuttingStation>();
-            cutting.Configure(surface, knife, knifeTip, iceShaver, shaverTip, HeadCamera, Unlit("Cutting guides", Color.white));
+            cutting.Configure(surface, knife, knifeTip, iceShaver, shaverTip, HeadCamera,
+                Unlit("Cutting guides", Color.white), ActivityInputReady);
             cutting.StatusChanged += message =>
             {
                 cuttingMessage = message;
@@ -137,7 +138,7 @@ namespace TipsyXR
             var readout = Text("Shaker status", panel, new Vector3(0, -.164f, -.019f), "", .033f, Paper);
             shaking = station.gameObject.AddComponent<ShakerMinigame>();
             shaking.Configure(shaker, Glass, readout, marker, progress, markerTravel, trackHeight,
-                won => FinishActivity(won, won ? "Shaken. Serve when ready." : "Try shaking again."));
+                won => FinishActivity(won, shaking.ResultMessage), ActivityInputReady);
             station.gameObject.SetActive(false);
             return station.gameObject;
         }
@@ -160,7 +161,7 @@ namespace TipsyXR
             {
                 if (won) fishOrderWaiting = true;
                 FinishActivity(won, won ? "A fish patron is waiting. Take the next order." : "The fish got away. Try again from Minigames.");
-            }, rod);
+            }, rod, ActivityInputReady);
             fishingReel = Button(panel, "REEL", new Vector3(0, -.199f, -.025f), fishing.AttemptReel, .22f, .056f);
             station.gameObject.SetActive(false);
             return station.gameObject;
@@ -181,7 +182,8 @@ namespace TipsyXR
             blood.Configure(targets, readout, bloodBottle, ml =>
                 FinishActivity(blood.CollectedDrops > 0,
                     ml > 0 ? $"Refilled the blood bottle by {ml:0} mL." :
-                    blood.CollectedDrops > 0 ? "The blood bottle is already full." : "No drops collected. Try again from Minigames."));
+                    blood.CollectedDrops > 0 ? "The blood bottle is already full." : "No drops collected. Try again from Minigames."),
+                ActivityInputReady);
             station.gameObject.SetActive(false);
             return station.gameObject;
         }
@@ -213,6 +215,7 @@ namespace TipsyXR
             guide.SetActive(false);
             finishDrawer.SetActive(false);
             audioCard.SetActive(false);
+            recipeCard.SetActive(false);
             activityMenu.SetActive(open);
             if (!open) showNextActivityLesson = false;
             RefreshPatronCard();
@@ -225,6 +228,7 @@ namespace TipsyXR
             activityMenu.SetActive(false);
             guide.SetActive(false);
             audioCard.SetActive(false);
+            recipeCard.SetActive(false);
             finishDrawer.SetActive(open);
             RefreshPatronCard();
         }
@@ -236,6 +240,7 @@ namespace TipsyXR
             finishDrawer.SetActive(false);
             guide.SetActive(false);
             audioCard.SetActive(false);
+            recipeCard.SetActive(false);
             selectedActivity = activity;
             activityCard.SetActive(true);
             activityTitle.text = ActivityTitle(activity);
@@ -318,7 +323,11 @@ namespace TipsyXR
             }
             CancelActivity();
             FinishMessage(message);
+            if (success) SaveCheckpoint();
         }
+
+        bool ActivityInputReady() => !applicationPaused && (!ControllerMode ||
+            (Application.isFocused && headsetPose.IsTracked && (LeftHand.IsTracked || RightHand.IsTracked)));
 
         void CancelActivity()
         {

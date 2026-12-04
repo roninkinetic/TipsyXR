@@ -1,5 +1,6 @@
 using NUnit.Framework;
 using TipsyXR.Gameplay;
+using UnityEngine;
 
 namespace TipsyXR.Tests
 {
@@ -84,6 +85,38 @@ namespace TipsyXR.Tests
 
             Assert.That(pacing.RecordFailedSubmission(), Is.EqualTo(PaceChangeReason.None));
             Assert.That(pacing.RecordService(.99f, 29f, 80f), Is.EqualTo(PaceChangeReason.RepeatedCorrections));
+            Assert.That(pacing.Level, Is.EqualTo(PaceLevel.Relaxed));
+        }
+
+        [Test]
+        public void SnapshotRestoresPaceReasonAndPartialServiceEvidence()
+        {
+            var pacing = new AdaptivePacing();
+            pacing.RecordService(.95f, 30f, 80f);
+            pacing.RecordService(.95f, 30f, 80f);
+            var restored = new AdaptivePacing();
+            var snapshot = JsonUtility.FromJson<AdaptivePacing.Snapshot>(JsonUtility.ToJson(pacing.CaptureSnapshot()));
+
+            Assert.That(restored.TryRestoreSnapshot(snapshot), Is.True);
+            Assert.That(restored.RecordService(.95f, 30f, 80f), Is.EqualTo(PaceChangeReason.FastServices));
+            restored.RecordFailedSubmission();
+            snapshot = JsonUtility.FromJson<AdaptivePacing.Snapshot>(JsonUtility.ToJson(restored.CaptureSnapshot()));
+            Assert.That(pacing.TryRestoreSnapshot(snapshot), Is.True);
+            Assert.That(pacing.Level, Is.EqualTo(PaceLevel.Busy));
+            Assert.That(pacing.LastChangeReason, Is.EqualTo(PaceChangeReason.FastServices));
+            Assert.That(pacing.RecordFailedSubmission(), Is.EqualTo(PaceChangeReason.RepeatedCorrections));
+        }
+
+        [Test]
+        public void UntouchedSkipsAreNeutralButRepeatedFailedTicketsSlowFuturePatrons()
+        {
+            var pacing = new AdaptivePacing();
+            Assert.That(pacing.RecordSkip(), Is.EqualTo(PaceChangeReason.None));
+            pacing.RecordFailedSubmission();
+            Assert.That(pacing.RecordSkip(), Is.EqualTo(PaceChangeReason.None));
+            Assert.That(pacing.RecordSkip(), Is.EqualTo(PaceChangeReason.None));
+            pacing.RecordFailedSubmission();
+            Assert.That(pacing.RecordSkip(), Is.EqualTo(PaceChangeReason.RepeatedCorrections));
             Assert.That(pacing.Level, Is.EqualTo(PaceLevel.Relaxed));
         }
     }

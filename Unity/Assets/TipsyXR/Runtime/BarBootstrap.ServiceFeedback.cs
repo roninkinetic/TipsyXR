@@ -158,6 +158,7 @@ namespace TipsyXR
             ReturnPropsHome();
             RefillHouseBottles();
             FinishMessage("House bottles restocked. Tools returned.");
+            SaveCheckpoint();
         }
 
         void RefillHouseBottles()
@@ -174,6 +175,7 @@ namespace TipsyXR
             Glass.ClearDrink();
             Glass.Grab.ResetHome();
             FinishMessage("Glass emptied.");
+            SaveCheckpoint();
         }
 
         static void StopPour(XRHand hand)

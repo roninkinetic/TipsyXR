@@ -45,7 +45,7 @@ namespace TipsyXR
             Orders.OrderChanged += OnTicketChanged;
             Orders.OrderServed += OnServiceResult;
             shiftReady = true;
-            OnTicketChanged();
+            ResumePatronAndPacing();
         }
 
         void OnTicketChanged()
@@ -63,11 +63,7 @@ namespace TipsyXR
                 prepElapsed = prepHandoff = 0f;
                 nextPatronIn = -1f;
                 ticketPace = pacing.Level;
-                var recipe = Orders.CurrentRecipe;
-                // Multi-step recipes get more preparation time at the same pace.
-                prepTarget = pacing.ServiceTarget + 8f * Mathf.Max(0, recipe.Ingredients.Count - 2)
-                    + 12f * recipe.ProcessingTags.Count + 6f * recipe.Garnishes.Count
-                    + (recipe.IcePreference == IcePreference.Required ? 6f : 0f);
+                prepTarget = TargetSeconds(Orders.CurrentRecipe);
                 currentServicePatron = nextServicePatron ?? TakeRegularPatron();
             }
 
@@ -75,7 +71,13 @@ namespace TipsyXR
             replayingFirstOrder = false;
             ShowPatron(currentServicePatron);
             DrawPacing();
+            SaveCheckpoint();
         }
+
+        float TargetSeconds(RecipeDefinition recipe) => pacing.ServiceTarget
+            + 8f * Mathf.Max(0, recipe.Ingredients.Count - 2)
+            + 12f * recipe.ProcessingTags.Count + 6f * recipe.Garnishes.Count
+            + (recipe.IcePreference == IcePreference.Required ? 6f : 0f);
 
         PatronProfile TakeRegularPatron()
         {
@@ -92,14 +94,20 @@ namespace TipsyXR
 
         void OnServiceResult(ScoreResult result)
         {
-            if (Orders.IsGinTutorial) return;
+            if (Orders.IsGinTutorial)
+            {
+                if (result.IsSatisfactory) SaveCheckpoint();
+                return;
+            }
             if (!result.IsSatisfactory) ShowPaceChange(pacing.RecordFailedSubmission());
             else
             {
+                finishDrawer.SetActive(false);
                 ShowPaceChange(pacing.RecordService(result.Score, prepElapsed, prepTarget));
                 nextPatronIn = pacing.NextPatronDelay;
             }
             DrawPacing();
+            SaveCheckpoint();
         }
 
         void ShowPaceChange(PaceChangeReason reason)
@@ -118,8 +126,9 @@ namespace TipsyXR
         {
             if (!shiftReady) return;
             UpdateServiceFeedback();
-            if (Application.isFocused) TickPacing(Mathf.Min(Time.unscaledDeltaTime, .25f));
+            if (Application.isFocused && ActivityInputReady()) TickPacing(Mathf.Min(Time.unscaledDeltaTime, .25f));
             if (Time.unscaledTime >= nextPaceRedraw) DrawPacing();
+            CheckpointIfDue();
         }
 
         void TickPacing(float dt)
@@ -141,7 +150,7 @@ namespace TipsyXR
             prepElapsed += activeTime;
         }
 
-        bool PacingPanelOpen() => guide.activeSelf || activityMenu.activeSelf || finishDrawer.activeSelf
+        bool PacingPanelOpen() => guide.activeSelf || recipeCard.activeSelf || activityMenu.activeSelf || finishDrawer.activeSelf
             || audioCard.activeSelf || (activityCard.activeSelf && !activityRunning);
 
         bool IsPreparingDrink() => IsDrinkTool(LeftHand.HeldObject) || IsDrinkTool(RightHand.HeldObject)
@@ -155,6 +164,7 @@ namespace TipsyXR
             CancelActivity();
             if (!Orders.CurrentOrderComplete)
             {
+                ShowPaceChange(pacing.RecordSkip());
                 ReleaseHands();
                 Glass.ClearDrink();
                 Glass.Grab.ResetHome();

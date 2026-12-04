@@ -42,6 +42,7 @@ namespace TipsyXR
                 activityMenu.SetActive(false);
                 finishDrawer.SetActive(false);
                 guide.SetActive(false);
+                recipeCard.SetActive(false);
             }
             audioCard.SetActive(open);
             RefreshPatronCard();

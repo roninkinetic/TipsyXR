@@ -1,0 +1,74 @@
+using NUnit.Framework;
+using TipsyXR.Domain;
+using TipsyXR.Gameplay;
+using UnityEngine;
+
+namespace TipsyXR.Tests
+{
+    public sealed class ShiftCheckpointTests
+    {
+        [Test]
+        public void RoundTripKeepsDrinkFinishesOverflowAndBottleStock()
+        {
+            var original = new DrinkMix(250f);
+            original.AddLiquid("spirit", 125f);
+            original.AddLiquid("rum", 150f);
+            original.HasIce = true;
+            original.Garnishes.AddRange(new[] { "cherry", "cherry" });
+            original.AddProcessing("shaken");
+            var state = new ShiftCheckpoint
+            {
+                Version = ShiftCheckpoint.CurrentVersion,
+                Order = new OrderManager.Snapshot { recipeId = "cherry_bomb" },
+                Drink = ShiftCheckpoint.DrinkState.Capture(original),
+                BottleStock = new[] { new ShiftCheckpoint.Amount("blood", 71f) },
+                FishOrderWaiting = true
+            };
+
+            Assert.That(ShiftCheckpoint.TryDecode(JsonUtility.ToJson(state), out var restored), Is.True);
+            var glass = new DrinkMix(250f) { GlassType = "shot" };
+            restored.Drink.Restore(glass);
+            Assert.That(glass.GlassType, Is.EqualTo("shot"));
+            Assert.That(glass.TotalMl, Is.EqualTo(250f));
+            Assert.That(glass.Ingredients["rum"], Is.EqualTo(125f));
+            Assert.That(glass.OverflowMl, Is.EqualTo(25f));
+            Assert.That(glass.Garnishes, Is.EqualTo(new[] { "cherry", "cherry" }));
+            Assert.That(glass.ProcessingTags, Does.Contain("shaken"));
+            Assert.That(glass.HasIce, Is.True);
+            Assert.That(restored.BottleStock[0].Ml, Is.EqualTo(71f));
+            Assert.That(restored.FishOrderWaiting, Is.True);
+        }
+
+        [TestCase("")]
+        [TestCase("broken save")]
+        [TestCase("{\"Order\":{}}")]
+        [TestCase("{\"Version\":999,\"Order\":{}}")]
+        [TestCase("{\"Version\":1}")]
+        public void MissingInvalidAndFutureCheckpointsDoNotReplaceTheCurrentShift(string json)
+        {
+            Assert.That(ShiftCheckpoint.TryDecode(json, out var restored), Is.False);
+            Assert.That(restored, Is.Null);
+        }
+
+        [Test]
+        public void RestoringPartiallyUsedSupplyDoesNotShrinkRefillCapacity()
+        {
+            var host = new GameObject("House bottle");
+            try
+            {
+                var bottle = host.AddComponent<PourBottle>();
+                bottle.RemainingMl = 900f;
+                bottle.RestoreSupply(25f);
+                Assert.That(bottle.RemainingMl, Is.EqualTo(25f));
+                bottle.RestoreSupply(float.PositiveInfinity);
+                Assert.That(bottle.RemainingMl, Is.EqualTo(25f));
+                bottle.Refill();
+                Assert.That(bottle.RemainingMl, Is.EqualTo(900f));
+            }
+            finally
+            {
+                Object.DestroyImmediate(host);
+            }
+        }
+    }
+}

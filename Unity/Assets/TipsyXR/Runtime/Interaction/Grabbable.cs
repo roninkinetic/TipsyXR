@@ -22,6 +22,7 @@ namespace TipsyXR.Interaction
         public float MaximumAngularSpeed = 10f;
         public event Action<Grabbable> Acquired;
         public event Action<Grabbable> Released;
+        public event Action<Grabbable> Dropped;
 
         Vector3 homePosition, grabOffset;
         Quaternion homeRotation, grabRotation;
@@ -94,9 +95,20 @@ namespace TipsyXR.Interaction
             ? Owner.transform.TransformPoint(grabOffset) + GetTrackedRotation() * Vector3.Scale(localPoint, transform.lossyScale)
             : transform.TransformPoint(localPoint);
 
-        public void Release(Vector3 velocity, Vector3 angularVelocity)
+        public void Release(Vector3 velocity, Vector3 angularVelocity) => Release(velocity, angularVelocity, false);
+
+        public void Drop(Vector3 velocity, Vector3 angularVelocity) => Release(velocity, angularVelocity, true);
+
+        void Release(Vector3 velocity, Vector3 angularVelocity, bool drop)
         {
             if (Owner == null) return;
+            if (drop)
+            {
+                // The release can occur between physics steps. Use the pose from
+                // the input sample that actually released the prop.
+                Body.position = GetTrackedPoint(Vector3.zero);
+                Body.rotation = GetTrackedRotation();
+            }
             var oldOwner = Owner;
             Owner = null;
             oldOwner.Detach(this);
@@ -108,6 +120,7 @@ namespace TipsyXR.Interaction
                 Body.linearVelocity = Vector3.ClampMagnitude(velocity, MaximumThrowSpeed);
                 Body.angularVelocity = Vector3.ClampMagnitude(angularVelocity, MaximumAngularSpeed);
             }
+            if (drop) Dropped?.Invoke(this);
             Released?.Invoke(this);
         }
 

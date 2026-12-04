@@ -145,6 +145,32 @@ namespace TipsyXR.Tests
             Assert.That(bar.position.y, Is.EqualTo(0f).Within(.0001f));
         }
 
+        [Test]
+        public void Recenter_WhileLookingUpKeepsLastReliableHeading()
+        {
+            modes.Configure(camera, null, shell, bar);
+            camera.transform.rotation = Quaternion.Euler(12f, 75f, 0f);
+            modes.RecenterBar();
+            var previous = bar.forward;
+
+            camera.transform.rotation = Quaternion.Euler(-90f, 75f, 0f);
+            modes.RecenterBar();
+
+            Assert.That(Vector3.Dot(previous, bar.forward), Is.GreaterThan(.9999f));
+            Assert.That(Vector3.Dot(bar.up, Vector3.up), Is.GreaterThan(.9999f));
+        }
+
+        [Test]
+        public void Recenter_FirstPlacementWhileLookingUpUsesHeadSideForHeading()
+        {
+            modes.Configure(camera, null, shell, bar);
+            camera.transform.rotation = Quaternion.Euler(-90f, 90f, 0f);
+
+            modes.RecenterBar();
+
+            Assert.That(Vector3.Dot(bar.forward, Vector3.right), Is.GreaterThan(.9999f));
+        }
+
         private GameObject Child(string name)
         {
             var child = new GameObject(name);

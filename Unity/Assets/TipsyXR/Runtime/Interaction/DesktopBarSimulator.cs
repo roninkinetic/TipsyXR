@@ -18,6 +18,7 @@ namespace TipsyXR.Interaction
         float distance = .7f, tilt, yaw, pitch;
         Quaternion objectRotation;
         bool activeLastFrame;
+        readonly InteractionRay selectionRay = new InteractionRay();
 
         void Start()
         {
@@ -62,12 +63,10 @@ namespace TipsyXR.Interaction
             bool grip = Input.GetMouseButton(0);
             if (Input.GetMouseButtonDown(0))
             {
-                if (Physics.Raycast(ray, out var hit, 4f, ~0, QueryTriggerInteraction.Collide))
+                if (selectionRay.TryFind(ray, 4f, ~0, out var hit, out var target))
                 {
-                    bool selected = false;
-                    foreach (var behaviour in hit.collider.GetComponentsInParent<MonoBehaviour>())
-                        if (behaviour is IXRSelectable selectable) { selectable.Select(); selected = true; break; }
-                    var item = selected ? null : hit.collider.GetComponentInParent<Grabbable>();
+                    target?.Select();
+                    var item = target == null ? hit.collider.GetComponentInParent<Grabbable>() : null;
                     if (item)
                     {
                         distance = Vector3.Dot(item.transform.position - ray.origin, ray.direction);

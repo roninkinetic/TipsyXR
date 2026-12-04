@@ -6,6 +6,17 @@ namespace TipsyXR.Gameplay.Minigames
     public static class CuttingStroke
     {
         const float Epsilon = .0001f;
+        const float MaximumSampleGap = .12f;
+        const float MaximumTravel = .21f;
+        const float MaximumTrackedSpeed = 4f;
+        const float MinimumTravelAllowance = .10f;
+
+        public static bool IsContinuousMotion(Vector3 from, Vector3 to, float sampleSeconds)
+        {
+            if (sampleSeconds <= 0f || sampleSeconds > MaximumSampleGap) return false;
+            float distance = Mathf.Clamp(MaximumTrackedSpeed * sampleSeconds, MinimumTravelAllowance, MaximumTravel);
+            return (to - from).sqrMagnitude <= distance * distance;
+        }
 
         // Clip the swept blade path to the depth where the edge can touch the workpiece.
         public static bool TryProjectBoardContact(Vector3 from, Vector3 to, float minimumHeight, float maximumHeight,

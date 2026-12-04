@@ -131,6 +131,7 @@ namespace TipsyXR.Tests
 
             lesson.Replay();
             Assert.That(orders.IsPractice, Is.True);
+            Assert.That(orders.CaptureSnapshot(), Is.Null);
             glass.Mix.AddLiquid("gin", 225f);
             Assert.That(orders.Submit(glass), Is.True);
             Assert.That(lesson.Stage, Is.EqualTo(PatronStage.Complete));
@@ -218,6 +219,69 @@ namespace TipsyXR.Tests
             Assert.That(orders.CurrentRecipe.Id, Is.EqualTo("charlie_charlie"));
             orders.NextOrder("vampire");
             Assert.That(orders.CurrentRecipe.Id, Is.EqualTo("martini"));
+        }
+
+        [Test]
+        public void SavedReceiptAndDeferredOrdersResumeAcrossJsonRoundTrip()
+        {
+            lesson.Skip();
+            orders.SetRecipe("exorcist");
+            orders.NextOrder("human");
+            orders.SetRecipe("fish_oil");
+            glass.Mix.AddLiquid("tequila", 112.5f);
+            glass.Mix.AddLiquid("whiskey", 112.5f);
+            glass.Mix.Garnishes.Add("olive");
+            Assert.That(orders.Submit(glass), Is.True);
+
+            var restored = Child("Restored orders").AddComponent<OrderManager>();
+            restored.Display = Child("Receipt").AddComponent<TextMesh>();
+            var snapshot = JsonUtility.FromJson<OrderManager.Snapshot>(JsonUtility.ToJson(orders.CaptureSnapshot()));
+            Assert.That(restored.TryRestoreSnapshot(snapshot), Is.True);
+            Assert.That(restored.CurrentRecipe.Id, Is.EqualTo("fish_oil"));
+            Assert.That(restored.CurrentOrderComplete, Is.True);
+            Assert.That(restored.LastResult.Score, Is.EqualTo(1f));
+            Assert.That(restored.Cash, Is.EqualTo(15));
+            Assert.That(restored.ServedCount, Is.EqualTo(1));
+            Assert.That(restored.Display.text, Does.Contain("+$15"));
+            glass.Mix.AddLiquid("tequila", 100f);
+            Assert.That(restored.Submit(glass), Is.False);
+
+            restored.NextOrder("vampire");
+            Assert.That(restored.CurrentRecipe.Id, Is.EqualTo("benny_drown"));
+            restored.NextOrder("human");
+            Assert.That(restored.CurrentRecipe.Id, Is.EqualTo("the_old_man"));
+        }
+
+        [Test]
+        public void SavedCompletedTutorialContinuesToServiceWithoutDependingOnPrefs()
+        {
+            glass.Mix.AddLiquid("gin", 225f);
+            Assert.That(orders.Submit(glass), Is.True);
+            var snapshot = orders.CaptureSnapshot();
+            PlayerPrefs.DeleteKey(SeenKey);
+
+            Assert.That(orders.TryRestoreSnapshot(snapshot), Is.True);
+            lesson.Configure(orders, glass, gin, controllerMode: true);
+
+            Assert.That(lesson.Visible, Is.False);
+            Assert.That(orders.CurrentRecipe.Id, Is.EqualTo("gum"));
+            Assert.That(orders.Cash, Is.EqualTo(15));
+            Assert.That(orders.ServedCount, Is.EqualTo(1));
+        }
+
+        [Test]
+        public void SavedRegularTicketDoesNotRestartFirstPatronWithMissingPrefs()
+        {
+            Assert.That(PlayerPrefs.HasKey(SeenKey), Is.False);
+            OrderManager.Snapshot snapshot = new OrderManager.Snapshot { recipeId = "bishop", servedCount = 3, cash = 41 };
+            Assert.That(orders.TryRestoreSnapshot(snapshot), Is.True);
+
+            lesson.Configure(orders, glass, gin, controllerMode: true);
+
+            Assert.That(lesson.Visible, Is.False);
+            Assert.That(orders.CurrentRecipe.Id, Is.EqualTo("bishop"));
+            Assert.That(orders.LastResult, Is.Null);
+            Assert.That(orders.Cash, Is.EqualTo(41));
         }
 
         GameObject Child(string name)

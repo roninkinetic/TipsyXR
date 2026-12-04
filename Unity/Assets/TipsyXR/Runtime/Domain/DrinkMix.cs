@@ -56,6 +56,9 @@ namespace TipsyXR.Domain
             if (id.Length > 0) ProcessingTags.Add(id);
         }
 
+        internal void RestoreOverflow(float amount) =>
+            OverflowMl = DomainMath.IsFinite(amount) ? DomainMath.Clamp(amount, 0f, 10000f) : 0f;
+
         internal DrinkMix Copy()
         {
             var copy = new DrinkMix(CapacityMl);

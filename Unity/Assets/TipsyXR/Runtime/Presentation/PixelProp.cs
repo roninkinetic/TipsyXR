@@ -20,6 +20,7 @@ namespace TipsyXR.Presentation
         static readonly int LiquidColorId = Shader.PropertyToID("_LiquidColor");
         static readonly int LiquidLayersId = Shader.PropertyToID("_LiquidLayers");
         static readonly int LiquidLayerCountId = Shader.PropertyToID("_LiquidLayerCount");
+        static readonly int SpectralId = Shader.PropertyToID("_Spectral");
 
         Camera viewer;
         Mesh quad;
@@ -31,6 +32,7 @@ namespace TipsyXR.Presentation
         float shownFill = -1f;
         Color shownColor;
         int shownLayerCount;
+        bool shownSpectral;
 
         public static bool AddBottle(Transform body, Camera viewer, string ingredientId, float width,
             float height, Vector3 localCenter, Transform spout = null)
@@ -73,6 +75,7 @@ namespace TipsyXR.Presentation
             prop.vessel = vessel;
             prop.artProperties.SetTexture(GlassTextureId, sheen);
             prop.artProperties.SetFloat(HasGlassId, 1f);
+            prop.gameObject.AddComponent<GlassFinishArt>().Bind(vessel);
             prop.UpdateFill();
             return true;
         }
@@ -190,13 +193,17 @@ namespace TipsyXR.Presentation
                 color = weightedColor / volume;
             }
 
-            if (!layersChanged && shownFill == fillLine && shownColor == color && shownLayerCount == layerCount) return;
+            bool spectral = mix.ProcessingTags.Contains("spectral");
+            if (!layersChanged && shownFill == fillLine && shownColor == color && shownLayerCount == layerCount
+                && shownSpectral == spectral) return;
             shownFill = fillLine;
             shownColor = color;
             shownLayerCount = layerCount;
+            shownSpectral = spectral;
             artProperties.SetFloat(FillLineId, fillLine);
             artProperties.SetColor(LiquidColorId, color);
             artProperties.SetFloat(LiquidLayerCountId, layerCount);
+            artProperties.SetFloat(SpectralId, spectral ? 1f : 0f);
             if (layersChanged) artProperties.SetVectorArray(LiquidLayersId, liquidLayers);
             rendererForArt.SetPropertyBlock(artProperties);
         }

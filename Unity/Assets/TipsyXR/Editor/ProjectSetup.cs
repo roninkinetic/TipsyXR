@@ -128,7 +128,11 @@ namespace TipsyXR.Editor
             Enable<ARSessionFeature>(settings);
             Enable<ARCameraFeature>(settings);
             settings.GetFeature<ARCameraFeature>().cameraImageSupportEnabled = false;
-            if (group == BuildTargetGroup.Android) Enable<MetaQuestFeature>(settings);
+            if (group == BuildTargetGroup.Android)
+            {
+                Enable<MetaQuestFeature>(settings);
+                Enable<MetaQuestTouchPlusControllerProfile>(settings);
+            }
             settings.renderMode = OpenXRSettings.RenderMode.SinglePassInstanced;
             settings.depthSubmissionMode = OpenXRSettings.DepthSubmissionMode.None;
             EditorUtility.SetDirty(settings);

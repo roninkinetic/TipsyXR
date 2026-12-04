@@ -22,6 +22,7 @@ namespace TipsyXR.XR
     public sealed class ExperienceModeController : MonoBehaviour
     {
         private const string PreferenceKey = "TipsyXR.ExperienceMode";
+        private const string HeightKey = "TipsyXR.BarHeightOffset";
         private const float PassthroughStartupTimeout = 5f;
         private const float PassthroughRecoveryDelay = .35f;
 
@@ -40,9 +41,11 @@ namespace TipsyXR.XR
         private Coroutine pendingPassthrough;
         private bool configured;
         private bool paused, restorePassthrough;
+        private bool restoredHeight;
         private float lastPassthroughReadyTime;
         private float floorY;
         private float heightOffset;
+        private Vector3 lastLevelHeading;
 
         public ExperienceMode CurrentMode { get; private set; } = ExperienceMode.Immersive;
         public ExperienceMode PreferredMode => PlayerPrefs.GetInt(PreferenceKey, 0) == 1
@@ -87,6 +90,9 @@ namespace TipsyXR.XR
             immersiveBackground.a = 1f;
             floorY = sharedBarRoot.position.y;
             heightOffset = 0f;
+            restoredHeight = false;
+            lastLevelHeading = Vector3.zero;
+            RestoreHeadsetHeight();
             restorePassthrough = false;
             ApplyImmersive();
             Report("Choose Immersive VR or Mixed Reality. Your last choice is remembered.");
@@ -228,7 +234,10 @@ namespace TipsyXR.XR
 
         private void Update()
         {
-            if (!configured || paused || CurrentMode != ExperienceMode.Passthrough) return;
+            if (!configured || paused) return;
+            RestoreHeadsetHeight();
+            if (!headPose || !headPose.UsesHeadset || headPose.IsTracked) RememberLevelHeading();
+            if (CurrentMode != ExperienceMode.Passthrough) return;
             float now = Time.realtimeSinceStartup;
             if (PassthroughReady()) lastPassthroughReadyTime = now;
             else if (now - lastPassthroughReadyTime >= PassthroughRecoveryDelay)
@@ -264,9 +273,10 @@ namespace TipsyXR.XR
                 Report("Wait for headset tracking, then place the bar.");
                 return;
             }
-            Vector3 forward = Vector3.ProjectOnPlane(headCamera.transform.forward, Vector3.up);
+            RememberLevelHeading();
+            Vector3 forward = lastLevelHeading;
             if (forward.sqrMagnitude < 0.001f)
-                forward = Vector3.ProjectOnPlane(headCamera.transform.up, Vector3.up);
+                forward = Vector3.Cross(headCamera.transform.right, Vector3.up);
             if (forward.sqrMagnitude < 0.001f) forward = Vector3.forward;
             forward.Normalize();
             Vector3 position = headCamera.transform.position + forward * Mathf.Max(0f, PlacementDistance);
@@ -278,11 +288,37 @@ namespace TipsyXR.XR
         public void AdjustBarHeight(float deltaMetres)
         {
             if (!configured || float.IsNaN(deltaMetres) || float.IsInfinity(deltaMetres)) return;
-            heightOffset = Mathf.Clamp(heightOffset + deltaMetres, minimumHeightOffset, maximumHeightOffset);
+            RestoreHeadsetHeight();
+            SetBarHeight(heightOffset + deltaMetres);
+            if (headPose && headPose.UsesHeadset)
+            {
+                PlayerPrefs.SetFloat(HeightKey, heightOffset);
+                PlayerPrefs.Save();
+            }
+            Report($"Bar height adjusted ({heightOffset:+0.00;-0.00;0.00} m).");
+        }
+
+        private void RememberLevelHeading()
+        {
+            Vector3 levelHeading = Vector3.ProjectOnPlane(headCamera.transform.forward, Vector3.up);
+            // Looking almost straight up or down gives an unstable projected yaw.
+            if (levelHeading.sqrMagnitude >= .035f) lastLevelHeading = levelHeading.normalized;
+        }
+
+        private void RestoreHeadsetHeight()
+        {
+            if (restoredHeight || !headPose || !headPose.UsesHeadset) return;
+            restoredHeight = true;
+            float remembered = PlayerPrefs.GetFloat(HeightKey);
+            if (!float.IsNaN(remembered) && !float.IsInfinity(remembered)) SetBarHeight(remembered);
+        }
+
+        private void SetBarHeight(float offset)
+        {
+            heightOffset = Mathf.Clamp(offset, minimumHeightOffset, maximumHeightOffset);
             Vector3 position = sharedBarRoot.position;
             position.y = floorY + heightOffset;
             sharedBarRoot.position = position;
-            Report($"Bar height adjusted ({heightOffset:+0.00;-0.00;0.00} m).");
         }
 
         private void Report(string message)

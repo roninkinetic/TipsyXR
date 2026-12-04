@@ -10,13 +10,15 @@ The Unity bar keeps the original booth layout, pixel-art patrons, labelled bottl
 
 VR and MR share the same bar, drink, and current order. Both modes are on the Bar Setup card, which shows the active mode. TipsyXR restores the chosen mode on a tracked headset. If the passthrough provider stops, the opaque room returns while the app tries to recover it. Immersive VR remains available if recovery fails.
 
-The Unity bar includes all five Godot minigames. Shark orders the tutorial gin, the ten regular patrons rotate through service, and winning a fishing round brings in Angle or Fishman. Species-specific recipes wait for an eligible patron. The Guide explains preparation labels and lets players replay their first order or a minigame lesson. Shark's replay preserves an active drink and ticket and runs as practice. Lesson completion is remembered locally.
+The Unity bar includes all five Godot minigames. Shark orders the tutorial gin, the ten regular patrons rotate through service, and winning a fishing round brings in Angle or Fishman. Species-specific recipes wait for an eligible patron. **Recipes** opens to the current ticket and lets players browse all 26 drinks, including ingredient ratios and required finishes. The Guide explains preparation labels and offers first-order practice and minigame lessons.
+
+The shift resumes from a local checkpoint with its current patron, ticket, drink, bottle stock, cash, adaptive pace, and any fish patron waiting to be seated. Shark's replay uses a separate practice drink and keeps the saved shift. Active minigame rounds can be restarted after relaunch, and rewards already credited to the drink or stock are saved. Ice and garnishes appear on the glass using the original sprites, and the spectral finish uses the original cyan and violet palette.
 
 The original **Piano Saxophone** plays during bar service. The **Audio** card under Bar Setup also offers **Piano Solo 1** and **Shop Theme**, with separate music and effects volume controls. Original cues cover selection, glass pickup, pouring, the shaker, cutting and shaving, blood collection, patron arrivals, and payouts.
 
 ### Adaptive service pace
 
-Every session starts at **Steady** after the tutorial. Three quick, accurate first-attempt orders move the pace one step faster. Two preparation-heavy orders or repeated incorrect submissions can slow it. The service card shows the current preparation goal, the time until the next patron, and the reason when the pace changes. Goals allow more time for recipes with extra steps. Orders stay open when the goal elapses, and reading a help card, long idle gaps, and the tutorial don't count as preparation.
+A new shift starts at **Steady** after the tutorial. Three quick, accurate first-attempt orders move the pace one step faster. Two preparation-heavy orders or repeated incorrect submissions can slow it. The service card shows the current preparation goal, the time until the next patron, and the reason when the pace changes. Goals allow more time for recipes with extra steps. Orders stay open when the goal elapses, and the preparation clock pauses for help cards, tracking interruptions, long idle gaps, and the tutorial.
 
 | Pace | Base preparation goal | Next patron after service |
 | --- | ---: | ---: |
@@ -34,7 +36,7 @@ Every session starts at **Steady** after the tutorial. Three quick, accurate fir
 | Fishing | Grip the rod to start the round. Pull its trigger when the needle reaches gold. Five successful reels attract a fish patron. |
 | Blood collection | Pull the trigger as each ring reaches its mark. Successful hits credit the bottle immediately, including when leaving the round early. |
 
-The desktop preview uses mouse dragging for physical tools. Alternate **Q** and **E** as another way to shake, click **REEL** or press **Space** while holding the rod, and click blood drops to collect them. The original spectral effect is a finish, handled separately from the minigames.
+Minigames pause their timers and ignore scoring input when tracked controls are interrupted. The desktop preview uses mouse dragging for physical tools. Alternate **Q** and **E** as another way to shake, click **REEL** or press **Space** while holding the rod, and click blood drops to collect them.
 
 ## Open and run
 
@@ -60,8 +62,8 @@ Desktop preview starts without an XR loader. For a connected Quest Link headset,
 - Tilt above the glass to pour. A shallow pouring angle gives a slower top-up. The fill guide shows the current fill, ticket goal, and spill feedback.
 - Press the trigger to activate a world button you are pointing at.
 - Open **MINIGAMES > SHAKE** after adding two ingredients. Grip the shaker and adjust your rhythm so its icon stays in the green band for three seconds. The gold bar shows your progress.
-- Hold the upright glass over **SERVE** until the coaster says **RELEASE**. Let go to submit the drink.
-- **PLACE BAR**, **LOWER**, and **RAISE** adjust the station without moving the tracked headset. Dropped tools return automatically, and **RESTOCK** returns the tools and refills the house bottles while preserving the drink. **RESET DRINK** empties the glass.
+- Hold the upright glass over **SERVE** until the coaster says **RELEASE**, then intentionally let go to submit the drink.
+- **PLACE BAR**, **LOWER**, and **RAISE** adjust the station without moving the tracked headset. Height calibration is saved on the headset. Dropped tools return automatically, and **RESTOCK** returns the tools and refills the house bottles while preserving the drink. **RESET DRINK** empties the glass.
 
 ## Build and validate
 

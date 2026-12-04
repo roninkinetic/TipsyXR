@@ -17,7 +17,6 @@ namespace TipsyXR.Gameplay.Minigames
         const float FruitContactHeight = .046f;
         const float IceContactHeight = .034f;
         const float MinimumUprightDot = .45f;
-        const float MaximumSampleTravel = .21f;
         const float IceCore = .074f;
         const float IceRim = .103f;
         const float IceFinishRadius = .116f;
@@ -26,6 +25,7 @@ namespace TipsyXR.Gameplay.Minigames
         const float FruitTolerance = .031f;
         const float MinimumFruitStroke = .16f;
         const float MinimumShave = .065f;
+        const float PoseHintDelay = .32f;
 
         static readonly Vector2[] FruitDirections =
         {
@@ -33,6 +33,7 @@ namespace TipsyXR.Gameplay.Minigames
         };
 
         readonly List<Vector2> stroke = new List<Vector2>(128);
+        readonly MinigameInput input = new MinigameInput();
         Transform surface;
         Transform knifeTip, shaverTip;
         Grabbable knife, iceShaver;
@@ -40,14 +41,16 @@ namespace TipsyXR.Gameplay.Minigames
         CuttingBoardArt art;
         CuttingTask task;
         List<Vector2> ice;
+        XRHand edgeOwner;
         bool hasPrevious;
-        bool hasEdgeSample, usedTool;
+        bool hasEdgeSample, usedTool, interrupted;
         Vector2 previousPoint;
         Vector3 previousEdgeSample;
         float timeLeft;
         int cuts;
         int shownSeconds;
-        string hint;
+        string hint, poseHint, pendingPoseHint;
+        float poseHintTime;
 
         public bool IsActive { get; private set; }
         public event Action<string> StatusChanged;
@@ -59,7 +62,8 @@ namespace TipsyXR.Gameplay.Minigames
         Transform ActiveEdge => task == CuttingTask.IceBall ? shaverTip : knifeTip;
 
         public void Configure(Transform boardSurface, Grabbable knifeGrabbable, Transform knifeEdgeTip,
-            Grabbable iceShaverGrabbable, Transform shaverEdgeTip, Camera desktopCamera, Material guideMaterial)
+            Grabbable iceShaverGrabbable, Transform shaverEdgeTip, Camera desktopCamera, Material guideMaterial,
+            Func<bool> inputReady = null)
         {
             surface = boardSurface;
             knife = knifeGrabbable;
@@ -67,6 +71,7 @@ namespace TipsyXR.Gameplay.Minigames
             iceShaver = iceShaverGrabbable;
             shaverTip = shaverEdgeTip;
             view = desktopCamera;
+            input.Configure(inputReady);
             art = new CuttingBoardArt(surface, guideMaterial);
         }
 
@@ -75,7 +80,11 @@ namespace TipsyXR.Gameplay.Minigames
             if (IsActive || art == null || !knife || !iceShaver || !knifeTip || !shaverTip || !surface) return false;
             task = requested;
             cuts = 0;
-            usedTool = false;
+            usedTool = interrupted = false;
+            input.Reset();
+            edgeOwner = null;
+            poseHint = pendingPoseHint = null;
+            poseHintTime = 0f;
             ClearContact();
             knife.gameObject.SetActive(task != CuttingTask.IceBall);
             iceShaver.gameObject.SetActive(task == CuttingTask.IceBall);
@@ -115,10 +124,25 @@ namespace TipsyXR.Gameplay.Minigames
         {
             if (!IsActive) return;
             var tool = ActiveTool;
+            if (!input.IsReady(tool))
+            {
+                if (interrupted) return;
+                interrupted = true;
+                ClearContact();
+                poseHint = pendingPoseHint = null;
+                poseHintTime = 0f;
+                PublishStatus();
+                return;
+            }
+            if (interrupted)
+            {
+                interrupted = false;
+                PublishStatus();
+            }
             if (tool.IsHeld) usedTool = true;
             if (usedTool)
             {
-                timeLeft -= Time.unscaledDeltaTime;
+                timeLeft -= Time.deltaTime;
                 if (timeLeft <= 0f)
                 {
                     Finish("Time is up. Start with a fresh piece.");
@@ -129,9 +153,14 @@ namespace TipsyXR.Gameplay.Minigames
                 if (seconds != shownSeconds) PublishStatus();
             }
 
+            if (tool.Owner != edgeOwner)
+            {
+                edgeOwner = tool.Owner;
+                ClearContact();
+            }
             if (!tool.IsHeld)
             {
-                ClearContact();
+                UpdatePoseHint(null);
                 return;
             }
 
@@ -140,35 +169,62 @@ namespace TipsyXR.Gameplay.Minigames
 
         void SampleEdge(Grabbable tool, Transform edge)
         {
-            Vector3 sample;
-            if (!TryDesktopContact(out sample))
+            bool upright = true;
+            if (!TryDesktopContact(out Vector3 sample))
             {
                 Vector3 edgeUp = (tool.GetTrackedRotation() * edge.localRotation) * Vector3.up;
-                if (Vector3.Dot(edgeUp, surface.up) < MinimumUprightDot)
-                {
-                    ClearContact();
-                    return;
-                }
-
+                upright = Vector3.Dot(edgeUp, surface.up) >= MinimumUprightDot;
                 sample = surface.InverseTransformPoint(tool.GetTrackedPoint(edge.localPosition));
             }
 
             float contactHeight = task == CuttingTask.IceBall ? IceContactHeight : FruitContactHeight;
             bool atBoard = Mathf.Abs(sample.x) <= BoardIndicatorExtent && Mathf.Abs(sample.z) <= BoardIndicatorExtent;
+            string guidance = null;
+            if (atBoard && Mathf.Abs(sample.y) < .20f)
+            {
+                if (!upright) guidance = "Turn the cutting edge down.";
+                else if (sample.y > contactHeight) guidance = "Lower the edge until the gold ring appears.";
+                else if (sample.y < LowestEdge) guidance = "Raise the edge to the board surface.";
+            }
+            UpdatePoseHint(guidance);
+            if (!upright)
+            {
+                ClearContact();
+                return;
+            }
+
             bool atDepth = sample.y >= LowestEdge && sample.y <= contactHeight;
             art.ShowContact(new Vector2(sample.x, sample.z), atBoard && atDepth);
-            if (hasEdgeSample && (sample - previousEdgeSample).sqrMagnitude <= MaximumSampleTravel * MaximumSampleTravel &&
+            if (hasEdgeSample && CuttingStroke.IsContinuousMotion(previousEdgeSample, sample, Time.deltaTime) &&
                 CuttingStroke.TryProjectBoardContact(previousEdgeSample, sample, LowestEdge, contactHeight,
                     out Vector2 from, out Vector2 to))
             {
                 CaptureStroke(from);
                 if (IsActive) CaptureStroke(to);
-                if (!atDepth) ClearStroke();
+                if (!atDepth)
+                {
+                    if (stroke.Count > 2) Report("Keep the edge low through the whole cut.");
+                    ClearStroke();
+                }
             }
             else ClearStroke();
 
             hasEdgeSample = IsActive;
             previousEdgeSample = sample;
+        }
+
+        void UpdatePoseHint(string guidance)
+        {
+            if (pendingPoseHint != guidance)
+            {
+                pendingPoseHint = guidance;
+                poseHintTime = 0f;
+            }
+            if (poseHint == guidance) return;
+            poseHintTime += Time.deltaTime;
+            if (guidance != null && poseHintTime < PoseHintDelay) return;
+            poseHint = guidance;
+            PublishStatus();
         }
 
         bool TryDesktopContact(out Vector3 local)
@@ -350,7 +406,8 @@ namespace TipsyXR.Gameplay.Minigames
         void PublishStatus()
         {
             shownSeconds = Mathf.CeilToInt(timeLeft);
-            StatusChanged?.Invoke(usedTool ? $"{hint}\n{shownSeconds}s" : hint);
+            string status = interrupted ? MinigameInput.Paused : poseHint ?? hint;
+            StatusChanged?.Invoke(usedTool ? $"{status}\n{shownSeconds}s" : status);
         }
 
         void Finish(string message, string garnish = null)

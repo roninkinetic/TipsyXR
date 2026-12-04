@@ -13,6 +13,7 @@ namespace TipsyXR.Gameplay.Minigames
 
         public float ApproachRadius => Mathf.Lerp(OuterRadius, FinalRadius, age / Duration);
         public float Quality => TimingQuality(ApproachRadius);
+        public bool InTimingWindow => Quality >= .55f;
 
         Action<BloodTimingTarget> selected;
         LineRenderer approach;
@@ -67,7 +68,9 @@ namespace TipsyXR.Gameplay.Minigames
         void DrawApproach()
         {
             if (!approach) return;
-            approach.sharedMaterial = Quality >= .55f ? ready : normal;
+            bool inWindow = InTimingWindow;
+            approach.sharedMaterial = inWindow ? ready : normal;
+            approach.widthMultiplier = inWindow ? .0065f : .0045f;
             MinigameDialArt.Arc(approach, 0, 360 - 360f / approach.positionCount, ApproachRadius);
         }
 

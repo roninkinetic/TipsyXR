@@ -19,6 +19,7 @@ namespace TipsyXR.Gameplay.Minigames
         public float MarkerAngle { get; private set; }
         public float TargetAngle { get; private set; }
 
+        readonly MinigameInput input = new MinigameInput();
         TextMesh readout;
         Grabbable rod;
         Action<bool> completed;
@@ -32,11 +33,13 @@ namespace TipsyXR.Gameplay.Minigames
 
         bool RodHeld => rod && rod.Owner && rod.Owner.IsTracked;
 
-        public void Configure(Transform dialCenter, TextMesh display, Action<bool> onCompleted, Grabbable fishingRod = null)
+        public void Configure(Transform dialCenter, TextMesh display, Action<bool> onCompleted, Grabbable fishingRod = null,
+            Func<bool> inputReady = null)
         {
             readout = display;
             completed = onCompleted;
             rod = fishingRod;
+            input.Configure(inputReady);
             rimInk = MinigameDialArt.Ink(new Color32(76, 54, 43, 255));
             goldInk = MinigameDialArt.Ink(new Color32(183, 112, 19, 255));
             redInk = MinigameDialArt.Ink(new Color32(156, 53, 44, 255));
@@ -63,6 +66,7 @@ namespace TipsyXR.Gameplay.Minigames
             TargetAngle = 267f;
             elapsed = 0f;
             flashUntil = 0f;
+            input.Reset();
             feedback = castStarted ? "Reel in the gold zone" : "Grip the rod to cast";
             if (needle) needle.sharedMaterial = redInk;
             DrawDial();
@@ -71,7 +75,8 @@ namespace TipsyXR.Gameplay.Minigames
 
         public void AttemptReel()
         {
-            if (!IsRunning || !castStarted || (requiresRod && !RodHeld) || (hitFlash && elapsed < flashUntil)) return;
+            if (!IsRunning || !input.IsReady(requiresRod ? rod : null) || !castStarted ||
+                (requiresRod && !RodHeld) || (hitFlash && elapsed < flashUntil)) return;
             if (!IsInsideWindow(MarkerAngle, TargetAngle))
             {
                 hitFlash = false;
@@ -112,10 +117,19 @@ namespace TipsyXR.Gameplay.Minigames
         void Update()
         {
             if (!IsRunning) return;
+            if (!input.IsReady(requiresRod ? rod : null))
+            {
+                UpdateReadout(MinigameInput.Paused);
+                return;
+            }
             bool canReel = !requiresRod || RodHeld;
             if (!castStarted)
             {
-                if (!canReel) return;
+                if (!canReel)
+                {
+                    UpdateReadout("Grip the rod to cast");
+                    return;
+                }
                 castStarted = true;
             }
 

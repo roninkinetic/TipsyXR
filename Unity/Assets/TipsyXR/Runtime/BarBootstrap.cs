@@ -23,6 +23,7 @@ namespace TipsyXR
         public DrinkVessel Glass { get; private set; }
         public XRHand LeftHand { get; private set; }
         public XRHand RightHand { get; private set; }
+        XRHeadPose headsetPose;
         bool built;
         PourBottle ginBottle, bloodBottle;
         Material wood, brass, dark, cream, wheat, paperEdge, spriteMaterial;
@@ -40,9 +41,8 @@ namespace TipsyXR
         IEnumerator Start()
         {
             if (!ControllerMode || Modes.PreferredMode != ExperienceMode.Passthrough) yield break;
-            var pose = HeadCamera.GetComponent<XRHeadPose>();
             float deadline = Time.realtimeSinceStartup + 5f;
-            while (!pose.IsTracked && Time.realtimeSinceStartup < deadline) yield return null;
+            while (!headsetPose.IsTracked && Time.realtimeSinceStartup < deadline) yield return null;
             Modes.ApplyPreferredMode();
         }
 
@@ -73,12 +73,12 @@ namespace TipsyXR
             HeadCamera.clearFlags = CameraClearFlags.SolidColor;
             HeadCamera.backgroundColor = new Color(.025f, .035f, .045f, 1);
             cameraObject.gameObject.AddComponent<AudioListener>();
-            var headPose = cameraObject.gameObject.AddComponent<XRHeadPose>();
+            headsetPose = cameraObject.gameObject.AddComponent<XRHeadPose>();
             var origin = rig.gameObject.AddComponent<XROrigin>();
             origin.Camera = HeadCamera;
             origin.CameraFloorOffsetObject = offset.gameObject;
             origin.RequestedTrackingOriginMode = XROrigin.TrackingOriginMode.Floor;
-            origin.CameraYOffset = headPose.DesktopEyeHeight;
+            origin.CameraYOffset = headsetPose.DesktopEyeHeight;
             LeftHand = Hand(offset, XRNode.LeftHand, new Color(.35f, .85f, .7f));
             RightHand = Hand(offset, XRNode.RightHand, new Color(.9f, .65f, .3f));
             var arCamera = cameraObject.gameObject.AddComponent<ARCameraManager>();
@@ -93,6 +93,7 @@ namespace TipsyXR
             var shell = Child("Immersive room only", BarRoot);
             BarEnvironment.Build(shell);
             BuildStation(BarRoot);
+            ReadCheckpoint();
 
             Modes = gameObject.AddComponent<ExperienceModeController>();
             Modes.Configure(HeadCamera, arCamera, shell.gameObject, BarRoot);
@@ -101,6 +102,11 @@ namespace TipsyXR
             BuildMenu(BarRoot);
             BuildShift(BarRoot);
             BuildServiceFeedback(BarRoot);
+            if (resumedShift != null)
+            {
+                FinishMessage("Shift resumed. Your order and drink are ready.");
+                resumedShift = null;
+            }
 
             // A preview adapter uses the same semantic hand and drink APIs as XR.
             var simulator = gameObject.AddComponent<DesktopBarSimulator>();
@@ -262,14 +268,16 @@ namespace TipsyXR
             var actions = Child("Bar tools tabs", root);
             actions.localPosition = new Vector3(.92f, 1.33f, 1.13f);
             actions.localRotation = Quaternion.Euler(0, -19, 0);
-            Card(actions, "Bar tools card", new Vector2(.31f, .43f), cream);
+            Card(actions, "Bar tools card", new Vector2(.34f, .43f), cream);
             Text("Tools title", actions, new Vector3(0, .169f, -.016f), "BAR TOOLS", .037f, Ink);
             nextOrderButton = Button(actions, "NEXT ORDER", new Vector3(0, .104f, -.02f), NextRecipe, .265f, .054f);
             Button(actions, "RESET DRINK", new Vector3(0, .040f, -.02f), ResetDrink, .265f, .054f);
             finishDrawer = BuildGarnishCard(root);
             Button(actions, "FINISHES", new Vector3(0, -.024f, -.02f), ToggleFinishes, .265f, .054f);
             Button(actions, "MINIGAMES", new Vector3(0, -.088f, -.02f), ToggleActivityMenu, .265f, .054f);
-            Button(actions, "GUIDE", new Vector3(0, -.152f, -.02f), ToggleGuide, .265f, .054f);
+            Button(actions, "GUIDE", new Vector3(-.071f, -.152f, -.02f), ToggleGuide, .127f, .054f);
+            Button(actions, "RECIPES", new Vector3(.071f, -.152f, -.02f), ToggleRecipeBook, .143f, .054f);
+            BuildRecipeBook(root);
         }
 
         GameObject BuildGarnishCard(Transform root)
