@@ -40,7 +40,7 @@ namespace TipsyXR.Tests
         }
 
         [Test]
-        public void ShakerContentsRoundTripWithoutReplacingTheActiveGlass()
+        public void ShakerContentsAndCutFruitRoundTripWithoutReplacingTheActiveGlass()
         {
             var glass = new DrinkMix(250f);
             glass.AddLiquid("gin", 45f);
@@ -53,7 +53,8 @@ namespace TipsyXR.Tests
                 Version = ShiftCheckpoint.CurrentVersion,
                 Order = new OrderManager.Snapshot { recipeId = "gum" },
                 Drink = ShiftCheckpoint.DrinkState.Capture(glass),
-                Shaker = ShiftCheckpoint.DrinkState.Capture(shaker)
+                Shaker = ShiftCheckpoint.DrinkState.Capture(shaker),
+                CutFruit = new[] { "lemon_half", "lemon_sliced" }
             };
 
             Assert.That(ShiftCheckpoint.TryDecode(JsonUtility.ToJson(saved), out var restored), Is.True);
@@ -66,6 +67,7 @@ namespace TipsyXR.Tests
             Assert.That(shaker.TotalMl, Is.EqualTo(90f));
             Assert.That(shaker.Ingredients["rum"], Is.EqualTo(36f));
             Assert.That(shaker.ProcessingTags, Does.Contain("shaken"));
+            Assert.That(restored.CutFruit, Is.EqualTo(new[] { "lemon_half", "lemon_sliced" }));
         }
 
         [TestCase("")]

@@ -5,6 +5,8 @@ namespace TipsyXR.Gameplay.Minigames
 {
     public static class CuttingStroke
     {
+        public enum FruitGuideResult { Cut, Incomplete, OffGuide }
+
         const float Epsilon = .0001f;
         const float MaximumSampleGap = .12f;
         const float MaximumTravel = .21f;
@@ -53,20 +55,24 @@ namespace TipsyXR.Gameplay.Minigames
             return Vector2.Distance(point, start + motion * projection);
         }
 
-        public static bool MatchesFruitGuide(Vector2 start, Vector2 end, Vector2 direction, float radius, float tolerance)
+        public static bool MatchesFruitGuide(Vector2 start, Vector2 end, Vector2 direction, float radius, float tolerance) =>
+            EvaluateFruitGuide(start, end, direction, radius, tolerance) == FruitGuideResult.Cut;
+
+        public static FruitGuideResult EvaluateFruitGuide(Vector2 start, Vector2 end, Vector2 direction, float radius, float tolerance)
         {
             direction.Normalize();
             Vector2 normal = new Vector2(direction.y, -direction.x);
             float alongStart = Vector2.Dot(start, direction);
             float alongEnd = Vector2.Dot(end, direction);
             if (Mathf.Min(alongStart, alongEnd) > -radius || Mathf.Max(alongStart, alongEnd) < radius)
-                return false;
+                return FruitGuideResult.Incomplete;
 
             float acrossStart = Vector2.Dot(start, normal);
             float acrossEnd = Vector2.Dot(end, normal);
             float atNearEdge = Mathf.Lerp(acrossStart, acrossEnd, (-radius - alongStart) / (alongEnd - alongStart));
             float atFarEdge = Mathf.Lerp(acrossStart, acrossEnd, (radius - alongStart) / (alongEnd - alongStart));
-            return Mathf.Abs(atNearEdge) <= tolerance && Mathf.Abs(atFarEdge) <= tolerance;
+            return Mathf.Abs(atNearEdge) <= tolerance && Mathf.Abs(atFarEdge) <= tolerance
+                ? FruitGuideResult.Cut : FruitGuideResult.OffGuide;
         }
 
         public static bool CrossesIce(IReadOnlyList<Vector2> polygon, Vector2 start, Vector2 end, out float distance)

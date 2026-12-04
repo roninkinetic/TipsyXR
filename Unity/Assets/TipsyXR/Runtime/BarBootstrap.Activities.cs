@@ -60,6 +60,7 @@ namespace TipsyXR
             fishingPanel = BuildFishing(root);
             bloodPanel = BuildBlood(root);
             BuildActivityEquipment(root);
+            BuildCutFruitTray(root);
             audio.WatchActivities(cutting, shaking, shaker.transform, blood);
             LeftHand.TriggerPressed += ReelWithRod;
             RightHand.TriggerPressed += ReelWithRod;
@@ -81,6 +82,7 @@ namespace TipsyXR
                 new Vector3(.44f, .022f, .43f), wheat, false));
             knife = MakeTool(station, "Knife", KnifeHome,
                 new Vector3(.116f, .052f, .056f), StationToolArt.KnifeGrip);
+            knife.UseReleaseConfirmation = true;
             knife.ConfigureGrip(StationToolArt.KnifeGrip, Vector3.right);
             knife.Acquired += tool => audio.Play(BarAudio.Cue.KnifeDraw, tool.transform);
             knife.Acquired += _ => TryUseTool(ChooseKnifeActivity());
@@ -90,6 +92,7 @@ namespace TipsyXR
 
             iceShaver = MakeTool(station, "Ice shaver", IceShaverHome,
                 new Vector3(.106f, .057f, .060f), StationToolArt.ShaverGrip);
+            iceShaver.UseReleaseConfirmation = true;
             iceShaver.ConfigureGrip(StationToolArt.ShaverGrip, Vector3.right);
             iceShaver.Acquired += tool => audio.Play(BarAudio.Cue.KnifeDraw, tool.transform);
             iceShaver.Acquired += _ => TryUseTool(Activity.Ice);
@@ -109,16 +112,17 @@ namespace TipsyXR
             cutting.Ended += () =>
             {
                 if (!selectedActivity.HasValue) return;
-                string message = cutRewardEarned ? "Finish added to the glass." : cuttingMessage;
-                FinishActivity(cutRewardEarned, message);
+                FinishActivity(cutRewardEarned, cuttingMessage);
             };
         }
 
         GameObject BuildShaker(Transform root)
         {
             var station = Child("Shaking station", root);
-            shaker = MakeTool(station, "Shaker", ShakerHome, new Vector3(.126f, .246f, .126f));
-            shaker.ConfigureGrip(StationToolArt.ShakerGrip, Vector3.forward);
+            shaker = MakeTool(station, "Shaker", ShakerHome, new Vector3(.126f, .246f, .126f), restsOnCounter: true);
+            shaker.UseDrinkGrip = true;
+            shaker.TrackingLossPlacementGrace = .35f;
+            shaker.ConfigureRemoteGripPoint(StationToolArt.ShakerGrip);
             shaker.Acquired += _ => TryUseTool(Activity.Shake);
             StationToolArt.CreateShaker(shaker.transform);
             var mouth = Child("Shaker mouth", shaker.transform);
@@ -206,7 +210,8 @@ namespace TipsyXR
             return panel.gameObject;
         }
 
-        Grabbable MakeTool(Transform station, string name, Vector3 position, Vector3 bounds, Vector3 colliderCenter = default)
+        Grabbable MakeTool(Transform station, string name, Vector3 position, Vector3 bounds,
+            Vector3 colliderCenter = default, bool restsOnCounter = false)
         {
             var tool = Child(name, station);
             tool.localPosition = position;
@@ -215,10 +220,16 @@ namespace TipsyXR
             collider.center = colliderCenter;
             var grab = tool.gameObject.AddComponent<Grabbable>();
             grab.AllowRemoteGrab = true;
-            grab.Body.isKinematic = true;
-            grab.Body.useGravity = false;
+            grab.Body.isKinematic = !restsOnCounter;
+            grab.Body.useGravity = restsOnCounter;
             grab.CaptureHome();
-            grab.Released += released => released.ResetHome();
+            if (restsOnCounter)
+            {
+                grab.Body.interpolation = RigidbodyInterpolation.Interpolate;
+                grab.Body.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
+                grab.ConfigureRestingSurfaces(restingSurfaces, collider);
+            }
+            else grab.Released += released => released.ResetHome();
             stationProps.Add(grab);
             grab.Acquired += UpdateStationContacts;
             grab.Released += UpdateStationContacts;
@@ -328,8 +339,11 @@ namespace TipsyXR
         {
             if (activity == Activity.Fishing && fishOrderWaiting)
                 return "A fish patron is already waiting. Take the next order to seat them.";
-            if ((activity == Activity.LemonHalf || activity == Activity.LemonSlice) && Glass.Mix.Garnishes.Count >= 10)
-                return "The glass already has ten garnishes. Clear finishes or finish the drink.";
+            if (activity == Activity.LemonHalf || activity == Activity.LemonSlice)
+            {
+                if (Orders.IsPractice) return "Finish the practice order before using the fruit tray.";
+                if (FreeFruitSlot() < 0) return "Use a piece from the fruit tray before cutting more.";
+            }
             if (activity != Activity.Shake) return null;
             if (!shakerVessel.IsLiquidAvailable) return "Finish the practice order before using the shaker.";
             if (shakerVessel.Mix.ProcessingTags.Contains("shaken")) return "Already shaken. Tip the shaker into a serving glass.";
@@ -339,7 +353,7 @@ namespace TipsyXR
 
         void BeginActivity(Activity activity)
         {
-            activityGlass = activity == Activity.Shake ? shakerVessel : Glass;
+            activityGlass = activity == Activity.Shake ? shakerVessel : activity == Activity.Ice ? Glass : null;
             activityRunning = true;
             activityStart.gameObject.SetActive(false);
             shakerRouteCard.SetActive(false);
@@ -368,9 +382,18 @@ namespace TipsyXR
 
         void CompleteCut(string garnish)
         {
-            cutRewardEarned = true;
-            if (garnish == "ice_ball") activityGlass.Mix.HasIce = true;
-            else AddGarnish(garnish, activityGlass);
+            if (garnish == "ice_ball")
+            {
+                activityGlass.Mix.HasIce = true;
+                cutRewardEarned = true;
+                cuttingMessage = "Ice added to the glass.";
+                return;
+            }
+
+            cutRewardEarned = PutCutFruitOnTray(garnish);
+            cuttingMessage = cutRewardEarned
+                ? "Cut fruit is on the tray. Pick it up and release it above the glass."
+                : "Use a piece from the fruit tray before cutting more.";
         }
 
         void FinishActivity(bool success, string message)

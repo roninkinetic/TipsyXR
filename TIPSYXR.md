@@ -12,7 +12,7 @@ VR and MR share the same bar, drink, and current order. Both modes are on the Ba
 
 The Unity bar includes all five Godot minigames. Shark orders the tutorial gin, the ten regular patrons rotate through service, and winning a fishing round brings in Angle or Fishman. Species-specific recipes wait for an eligible patron. **Recipes** opens to the current ticket and lets players browse the current menu, including ingredient ratios and required finishes. The Guide explains preparation labels and offers first-order practice and minigame lessons.
 
-The shift resumes from a local checkpoint with its current patron, ticket, prepared drinks, shaker contents, bottle stock, cash, adaptive pace, and any fish patron waiting to be seated. Shark's replay uses a separate practice drink and keeps the saved shift. Active minigame rounds can be restarted after relaunch, and rewards already credited to the drink or stock are saved. Ice and garnishes appear on the glass using the original sprites, and the spectral finish uses the original cyan and violet palette.
+The shift resumes from a local checkpoint with its current patron, ticket, prepared drinks, shaker contents, cut fruit, bottle stock, cash, adaptive pace, and any fish patron waiting to be seated. Shark's replay uses a separate practice drink and keeps the saved shift. Active minigame rounds can be restarted after relaunch, and rewards already credited to the drink or stock are saved. Ice and garnishes appear on the glass using the original sprites, and the spectral finish uses the original cyan and violet palette.
 
 The original **Piano Saxophone** plays during bar service. The **Audio** card also offers **Piano Solo 1** and **Shop Theme**. Point at either volume slider, pinch thumb to index finger and drag left or right. The mix previews while you drag and saves each slider independently. Original cues cover selection, glass pickup, pouring, the shaker, cutting and shaving, blood collection, patron arrivals, and payouts.
 
@@ -45,7 +45,7 @@ Each larger menu includes the recipes from the smaller menus. Changes apply to t
 | Minigame | Quest interaction and reward |
 | --- | --- |
 | Shake | Pour bottles directly into the shaker, or fill a glass and tip it into the shaker. With two different ingredients in the shaker, pick it up and use short back-and-forth strokes. Stay in the green zone until the gold bar fills, then tip the shaker over a glass. |
-| Lemon cutting | Pick up the knife to start cutting, or select **CUT HALF** or **CUT SLICE** beside the board. Lower the knife tip until the gold contact ring appears, then follow the dotted guide. |
+| Lemon cutting | Pick up the knife or select **CUT HALF** or **CUT SLICE**. Lower the blade until the gold contact ring appears, then cut straight through the dotted guide. Pick up the finished fruit from the tray and release it over the chosen glass when the fruit glows green. |
 | Ice shaving | Pick up the 3D shaver and use short strokes along the remaining green rim. Keep the red core intact to add ice. |
 | Fishing | Pick up the rod to start the round. Select **REEL** with your free hand when the needle reaches gold. Five successful reels attract a fish patron. |
 | Blood collection | Select **COLLECT BLOOD** on the drink shelf. Point at each drop and pinch thumb to index finger while its moving ring is gold. Successful hits credit the bottle immediately, including when leaving the round early. |
@@ -80,9 +80,9 @@ Desktop preview starts without an XR loader. For a connected Quest Link headset,
 - Turn around to prep. Move a clean glass from the shelf to the worktop and another appears. Pick up a glass or pour into it to choose it for finishing. The fill guide follows that glass and shows the ticket goal and spill feedback.
 - Tip a held glass into the rear sink. The stream follows the rim while the glass stays tipped over the basin and splashes inside the drain. Deliberately releasing a glass over the basin empties it with a splash. Tilt a bottle above the glass to pour, and use a shallow angle for a slower top-up.
 - For draft beer, use the tap on the left prep counter under the drink shelf. Hold a glass under the spout with one hand. Pinch the handle with the other hand and pull it toward you, then release to stop the flow. The drip tray catches beer when there’s no glass under the spout.
-- The shaker, knife, ice shaver, and fishing rod stay at their spots on the rear prep bar. Pick up a tool to start its activity. The **MINIGAMES** menu also opens the lessons.
+- The shaker, knife, ice shaver, and fishing rod start on the rear prep bar. The shaker keeps its angle when you pick it up and settles where you set it down on the counter. The other tools return to their holders on release. Pick up a tool to start its activity or use **MINIGAMES** to open the lessons.
 - Keep the hand holding the glass in view as you turn back to the patron. Hold the upright glass over **SERVE** until the coaster says **RELEASE**, then open the pinch to submit it.
-- **PLACE BAR**, **LOWER**, and **RAISE** adjust the station without moving the tracked headset. Height calibration is saved on the headset. Dropped tools return automatically, and **RESTOCK** returns the tools and refills the bottles and draft tap while preserving the drink. **RESET DRINK** empties the glass.
+- **PLACE BAR**, **LOWER**, and **RAISE** adjust the station without moving the tracked headset. Height calibration is saved on the headset. **RESTOCK** returns the tools and fruit to their holders and refills the bottles and draft tap while preserving the drink. **RESET DRINK** empties the glass and shaker.
 
 ## Build and validate
 

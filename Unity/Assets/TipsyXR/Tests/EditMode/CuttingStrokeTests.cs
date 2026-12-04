@@ -49,6 +49,19 @@ namespace TipsyXR.Tests
         }
 
         [Test]
+        public void LemonGuideDistinguishesIncompleteStrokesFromMissedAlignment()
+        {
+            const float radius = .09f, tolerance = .031f;
+            var start = new Vector2(0f, -.16f);
+            Assert.That(CuttingStroke.EvaluateFruitGuide(start, new Vector2(0f, .06f), Vector2.up, radius, tolerance),
+                Is.EqualTo(CuttingStroke.FruitGuideResult.Incomplete));
+            Assert.That(CuttingStroke.EvaluateFruitGuide(start, new Vector2(.12f, .16f), Vector2.up, radius, tolerance),
+                Is.EqualTo(CuttingStroke.FruitGuideResult.OffGuide));
+            Assert.That(CuttingStroke.EvaluateFruitGuide(start, new Vector2(.01f, .16f), Vector2.up, radius, tolerance),
+                Is.EqualTo(CuttingStroke.FruitGuideResult.Cut));
+        }
+
+        [Test]
         public void ShavingTheRimRemovesIceWhilePreservingTheCore()
         {
             List<Vector2> block = IceBlock();

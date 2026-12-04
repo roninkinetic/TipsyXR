@@ -19,6 +19,9 @@ namespace TipsyXR.Interaction
         public bool IsHeld => Owner != null;
         public bool AllowRemoteGrab;
         internal bool UseDrinkGrip { get; set; }
+        internal bool UseReleaseConfirmation { get; set; }
+        internal bool ConfirmsTrackedRelease => UseDrinkGrip || UseReleaseConfirmation;
+        internal float TrackingLossPlacementGrace { get; set; }
         public float MaximumThrowSpeed = 3f;
         public float MaximumAngularSpeed = 10f;
         public event Action<Grabbable> Acquired;
@@ -27,16 +30,16 @@ namespace TipsyXR.Interaction
 
         Vector3 homePosition, grabOffset;
         Quaternion homeRotation, grabRotation;
-        Vector3 gripPosition, filteredHandPosition;
+        Vector3 gripPosition, remoteGripPoint, filteredHandPosition;
         Quaternion gripRotation, filteredHandRotation;
-        (Pose pose, Vector3 velocity, Vector3 angularVelocity)? pendingDrinkRelease;
+        (Pose pose, Vector3 velocity, Vector3 angularVelocity)? pendingRelease;
         Transform homeParent;
         Func<Pose, Pose> heldPoseConstraint;
         RestingSurfacePlacement restingSurfaces;
         BoxCollider restingFootprint;
         bool previousKinematic, previousGravity;
         CollisionDetectionMode previousCollisionMode;
-        bool hasHome, hasGripPose, parked, trackedDrinkGrip;
+        bool hasHome, hasGripPose, hasRemoteGripPoint, parked, trackedDrinkGrip;
 
         void Awake() { cachedBody = GetComponent<Rigidbody>(); }
         void Start() { if (!hasHome) CaptureHome(); }
@@ -61,6 +64,12 @@ namespace TipsyXR.Interaction
             hasGripPose = true;
         }
 
+        internal void ConfigureRemoteGripPoint(Vector3 localPosition)
+        {
+            remoteGripPoint = localPosition;
+            hasRemoteGripPoint = true;
+        }
+
         internal void ConstrainHeldPose(Func<Pose, Pose> constrain) => heldPoseConstraint = constrain;
 
         internal void ConfigureRestingSurfaces(RestingSurfacePlacement placement, BoxCollider footprint)
@@ -77,7 +86,7 @@ namespace TipsyXR.Interaction
             if (!isActiveAndEnabled || hand == null || Owner != null || (fromDistance && !AllowRemoteGrab)) return false;
             Owner = hand;
             trackedDrinkGrip = UseDrinkGrip && !hand.IsSimulated;
-            pendingDrinkRelease = null;
+            pendingRelease = null;
             filteredHandPosition = hand.transform.position;
             filteredHandRotation = hand.transform.rotation;
             // A placement may have moved the body before the next interpolation update.
@@ -89,6 +98,12 @@ namespace TipsyXR.Interaction
             {
                 grabRotation = gripRotation;
                 grabOffset = -(grabRotation * Vector3.Scale(gripPosition, transform.lossyScale));
+            }
+            else if (hasRemoteGripPoint && alignToGrip && fromDistance)
+            {
+                // Bring the grasp point to the hand without importing the wrist's starting angle.
+                Vector3 worldOffset = rotation * Vector3.Scale(remoteGripPoint, transform.lossyScale);
+                grabOffset = hand.transform.InverseTransformVector(-worldOffset);
             }
             if (!parked) RememberBodySettings();
             parked = false;
@@ -126,27 +141,30 @@ namespace TipsyXR.Interaction
 
         internal void UpdateTrackedGrip(float deltaTime, bool pinched, Vector3 velocity, Vector3 angularVelocity)
         {
-            if (!trackedDrinkGrip) return;
-            if (pinched) pendingDrinkRelease = null;
-            if (pendingDrinkRelease.HasValue) return;
+            if (!ConfirmsTrackedRelease) return;
+            if (pinched) pendingRelease = null;
+            if (pendingRelease.HasValue) return;
 
-            Transform hand = Owner.transform;
-            // Damp small tracking corrections more than deliberate hand and wrist movements.
-            float positionChange = Vector3.Distance(filteredHandPosition, hand.position);
-            float rotationChange = Quaternion.Angle(filteredHandRotation, hand.rotation);
-            float positionTime = Mathf.Lerp(.031f, .011f, Mathf.InverseLerp(.006f, .055f, positionChange));
-            float rotationTime = Mathf.Lerp(.029f, .013f, Mathf.InverseLerp(4f, 28f, rotationChange));
-            filteredHandPosition = Vector3.Lerp(filteredHandPosition, hand.position, 1f - Mathf.Exp(-deltaTime / positionTime));
-            filteredHandRotation = Quaternion.Slerp(filteredHandRotation, hand.rotation, 1f - Mathf.Exp(-deltaTime / rotationTime));
+            if (trackedDrinkGrip)
+            {
+                Transform hand = Owner.transform;
+                // Damp small tracking corrections more than deliberate hand and wrist movements.
+                float positionChange = Vector3.Distance(filteredHandPosition, hand.position);
+                float rotationChange = Quaternion.Angle(filteredHandRotation, hand.rotation);
+                float positionTime = Mathf.Lerp(.031f, .011f, Mathf.InverseLerp(.006f, .055f, positionChange));
+                float rotationTime = Mathf.Lerp(.029f, .013f, Mathf.InverseLerp(4f, 28f, rotationChange));
+                filteredHandPosition = Vector3.Lerp(filteredHandPosition, hand.position, 1f - Mathf.Exp(-deltaTime / positionTime));
+                filteredHandRotation = Quaternion.Slerp(filteredHandRotation, hand.rotation, 1f - Mathf.Exp(-deltaTime / rotationTime));
+            }
 
             // Hold the prop at the opening pose while the hand confirms the gesture.
-            if (!pinched) pendingDrinkRelease = (GetHeldBodyPose(), velocity, angularVelocity);
+            if (!pinched) pendingRelease = (GetHeldBodyPose(), velocity, angularVelocity);
         }
 
-        internal void CancelTrackedRelease() => pendingDrinkRelease = null;
+        internal void CancelTrackedRelease() => pendingRelease = null;
 
         public Quaternion GetTrackedRotation() => Owner
-            ? (pendingDrinkRelease.HasValue ? pendingDrinkRelease.Value.pose.rotation :
+            ? (pendingRelease.HasValue ? pendingRelease.Value.pose.rotation :
                 (trackedDrinkGrip ? filteredHandRotation : Owner.transform.rotation) * grabRotation)
             : transform.rotation;
 
@@ -154,7 +172,7 @@ namespace TipsyXR.Interaction
         {
             if (!Owner) return transform.TransformPoint(localPoint);
             var hand = Owner.transform;
-            Vector3 origin = pendingDrinkRelease.HasValue ? pendingDrinkRelease.Value.pose.position : trackedDrinkGrip
+            Vector3 origin = pendingRelease.HasValue ? pendingRelease.Value.pose.position : trackedDrinkGrip
                 ? filteredHandPosition + filteredHandRotation * Vector3.Scale(grabOffset, hand.lossyScale)
                 : hand.TransformPoint(grabOffset);
             return origin + GetTrackedRotation() * Vector3.Scale(localPoint, transform.lossyScale);
@@ -166,8 +184,19 @@ namespace TipsyXR.Interaction
 
         internal void DropFromTrackedGrip(Vector3 velocity, Vector3 angularVelocity)
         {
-            if (pendingDrinkRelease is { } release) Drop(release.velocity, release.angularVelocity);
+            if (pendingRelease is { } release) Drop(release.velocity, release.angularVelocity);
             else Drop(velocity, angularVelocity);
+        }
+
+        internal void PlaceAfterTrackingLoss()
+        {
+            if (!IsHeld) return;
+            // Use the last stable pose without turning a tracking interruption into a drop gesture.
+            Pose pose = GetHeldBodyPose();
+            Body.position = pose.position;
+            Body.rotation = pose.rotation;
+            Release(Vector3.zero, Vector3.zero);
+            if (!IsHeld && isActiveAndEnabled) RestOnSurface();
         }
 
         void Release(Vector3 velocity, Vector3 angularVelocity, bool drop)
@@ -183,7 +212,7 @@ namespace TipsyXR.Interaction
             }
             var oldOwner = Owner;
             Owner = null;
-            pendingDrinkRelease = null;
+            pendingRelease = null;
             oldOwner.Detach(this);
             RestoreBodySettings();
             if (!Body.isKinematic)

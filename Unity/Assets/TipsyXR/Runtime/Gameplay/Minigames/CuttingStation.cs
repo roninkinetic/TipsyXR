@@ -58,8 +58,9 @@ namespace TipsyXR.Gameplay.Minigames
         public event Action Ended;
         public event Action<CuttingTask, Vector3, bool> BladeStroke;
 
-        Grabbable ActiveTool => task == CuttingTask.IceBall ? iceShaver : knife;
-        Transform ActiveEdge => task == CuttingTask.IceBall ? shaverTip : knifeTip;
+        bool IsFruit => task != CuttingTask.IceBall;
+        Grabbable ActiveTool => IsFruit ? knife : iceShaver;
+        Transform ActiveEdge => IsFruit ? knifeTip : shaverTip;
 
         public void Configure(Transform boardSurface, Grabbable knifeGrabbable, Transform knifeEdgeTip,
             Grabbable iceShaverGrabbable, Transform shaverEdgeTip, Camera desktopCamera, Material guideMaterial,
@@ -102,7 +103,7 @@ namespace TipsyXR.Gameplay.Minigames
                 timeLeft = task == CuttingTask.LemonHalf ? 14f : 23f;
                 art.ShowFruit(task == CuttingTask.LemonHalf ? "lemon_whole" : "lemon_half",
                     WorkpieceHalf, FruitDirections[0]);
-                hint = "Lower the knife tip to the lemon and sweep along the dotted line.";
+                hint = "Lower the tip just outside one end of the dotted line, then cut straight through.";
             }
 
             shownSeconds = -1;
@@ -135,8 +136,8 @@ namespace TipsyXR.Gameplay.Minigames
                 interrupted = false;
                 PublishStatus();
             }
-            if (tool.IsHeld) usedTool = true;
-            if (usedTool)
+            if (!IsFruit && tool.IsHeld) usedTool = true;
+            if (usedTool && (!IsFruit || tool.IsHeld))
             {
                 timeLeft -= Time.deltaTime;
                 if (timeLeft <= 0f)
@@ -153,6 +154,7 @@ namespace TipsyXR.Gameplay.Minigames
             {
                 edgeOwner = tool.Owner;
                 ClearContact();
+                if (IsFruit && usedTool) PublishStatus();
             }
             if (!tool.IsHeld)
             {
@@ -190,16 +192,20 @@ namespace TipsyXR.Gameplay.Minigames
             }
 
             bool atDepth = sample.y >= LowestEdge && sample.y <= contactHeight;
-            art.ShowContact(new Vector2(sample.x, sample.z), atBoard && atDepth);
+            var point = new Vector2(sample.x, sample.z);
+            art.ShowContact(point, atBoard && atDepth);
+            if (IsFruit && !usedTool && atDepth && InWorkpiece(point)) StartFruitTimer();
             if (hasEdgeSample && CuttingStroke.IsContinuousMotion(previousEdgeSample, sample, Time.deltaTime) &&
                 CuttingStroke.TryProjectBoardContact(previousEdgeSample, sample, LowestEdge, contactHeight,
                     out Vector2 from, out Vector2 to))
             {
+                if (IsFruit && !usedTool && CrossesWorkpiece(from, to)) StartFruitTimer();
                 CaptureStroke(from);
                 if (IsActive) CaptureStroke(to);
                 if (!atDepth)
                 {
-                    if (stroke.Count > 2) Report("Keep the edge low through the whole cut.");
+                    if (IsFruit && stroke.Count > 1) Report("Keep the gold contact ring visible until you're past the fruit.");
+                    else if (stroke.Count > 2) Report("Keep the edge low through the whole cut.");
                     ClearStroke();
                 }
             }
@@ -207,6 +213,12 @@ namespace TipsyXR.Gameplay.Minigames
 
             hasEdgeSample = IsActive;
             previousEdgeSample = sample;
+        }
+
+        void StartFruitTimer()
+        {
+            usedTool = true;
+            PublishStatus();
         }
 
         void UpdatePoseHint(string guidance)
@@ -299,6 +311,11 @@ namespace TipsyXR.Gameplay.Minigames
                     }
                     stroke.Clear();
                     if (straight) EvaluateCut(start, point);
+                    else if (IsFruit)
+                    {
+                        PlayStroke(start, point, false);
+                        Report("Follow the dotted line in one straight stroke.");
+                    }
                     else Report("Keep the next stroke straight.");
                 }
             }
@@ -317,16 +334,24 @@ namespace TipsyXR.Gameplay.Minigames
         void EvaluateCut(Vector2 start, Vector2 end)
         {
             float minimumTravel = task == CuttingTask.IceBall ? MinimumShave : MinimumFruitStroke;
-            if ((end - start).sqrMagnitude < minimumTravel * minimumTravel) return;
+            if ((end - start).sqrMagnitude < minimumTravel * minimumTravel)
+            {
+                if (IsFruit) Report("Cut all the way past the far end of the guide.");
+                return;
+            }
             if (task == CuttingTask.IceBall) TrimIce(start, end);
             else CutFruit(start, end);
         }
 
         void CutFruit(Vector2 start, Vector2 end)
         {
-            if (!CuttingStroke.MatchesFruitGuide(start, end, FruitDirections[cuts], FruitCutRadius, FruitTolerance))
+            var result = CuttingStroke.EvaluateFruitGuide(start, end, FruitDirections[cuts], FruitCutRadius, FruitTolerance);
+            if (result != CuttingStroke.FruitGuideResult.Cut)
             {
-                Report("Try a straight stroke through both ends of the dotted guide.");
+                PlayStroke(start, end, false);
+                Report(result == CuttingStroke.FruitGuideResult.Incomplete
+                    ? "Start before the guide and cut past its far end."
+                    : "Keep the blade over the dotted line through the cut.");
                 return;
             }
 
@@ -334,12 +359,12 @@ namespace TipsyXR.Gameplay.Minigames
             cuts++;
             if (task == CuttingTask.LemonHalf)
             {
-                Finish("Clean cut. Lemon half ready.", "lemon_half");
+                Finish("Lemon half ready on the prep counter. Pick it up and place it in a glass.", "lemon_half");
                 return;
             }
             if (cuts == FruitDirections.Length)
             {
-                Finish("Lemon slices ready.", "lemon_sliced");
+                Finish("Lemon slices ready on the prep counter. Pick them up and place them in a glass.", "lemon_sliced");
                 return;
             }
 
@@ -402,7 +427,9 @@ namespace TipsyXR.Gameplay.Minigames
         void PublishStatus()
         {
             shownSeconds = Mathf.CeilToInt(timeLeft);
-            string status = interrupted ? MinigameInput.Paused : poseHint ?? hint;
+            string status = interrupted ? MinigameInput.Paused
+                : IsFruit && usedTool && !ActiveTool.IsHeld ? "Pick up the knife to continue."
+                : poseHint ?? hint;
             StatusChanged?.Invoke(usedTool ? $"{status}\n{shownSeconds}s" : status);
         }
 

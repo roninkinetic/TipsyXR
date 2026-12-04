@@ -3,14 +3,15 @@
 Validated on December 4, 2026 with Unity **6000.5.10f1**.
 
 - Unity script compilation passed.
-- The EditMode suite passed **147 tests** with zero failures or skips. Tests cover both routes into the shaker, ingredient ratios and volume across transfers, persistence of shaker contents, and clearing the shaken tag when raw liquid is added. Existing coverage includes draft drainage, sink effects, hand tracking, upright placement, and sink and coaster releases.
+- The EditMode suite passed **161 tests** with zero failures or skips. Tests cover close and aimed shaker pickups from an angled wrist, shaker tracking interruptions and local placement, cutting feedback, deliberate fruit placement over the chosen glass, and tray persistence. Earlier coverage includes both shaker pour routes, ingredient ratios and volume across transfers, draft drainage, sink effects, and coaster releases.
 - The original guided-order review verified tracked pouring and release-to-serve. The polish review verified Shark's source sprite, tutorial gin, and payout. It also seated all ten regulars and routed fishing rewards to Angle and Fishman.
 - The polish review verified playback of all three original tracks and the menu, settings, pour, pickup, and payout clips in Unity. The pour loop stopped on release.
 - Three fast, accurate orders changed Steady to Busy and brought the next patron in five seconds. Two incorrect serves returned the pace to Steady without replacing the active ticket or shortening its target. Two long preparations then changed Steady to Relaxed and scheduled the next patron in 13 seconds. The timer paused while the Audio card was open.
 - The comprehensive Play Mode review used simulated controllers to pour into the glass, miss and see the spill cue, align with the serve mat, and release exactly once. It also verified bottle recovery, restocking with an active drink, practice replay without a second payout, and desktop passthrough fallback with the order and drink intact.
 - The updated minigames passed a complete tracked shake, both guided lemon cuts, an ice shave, five reels with the rod held, and an early exit that kept blood already added to the bottle.
 - The equipment rack Play Mode review checked that the shaker, knife, ice shaver, and fishing rod can be picked up at the prep counter, and that the blood collection shortcut opens its activity. Returning the shaker to its dock and picking it back up preserved an active attempt.
-- The shaker transfer Play Mode review completed both physical routes for a shaken ticket. It poured a layered glass into the shaker and, in a separate batch, poured the bottles directly into it. Both batches were shaken and returned to a serving glass with their ingredient volumes and shaken state intact. Only the ticket’s ingredients and the shaker displayed tutorial highlights. The shake target now spans 30–70%, and the blood ring turns gold across its wider acceptance window.
+- The shaker transfer Play Mode review confirmed that an angled hand picked up the shaker without changing its upright dock angle. It poured a layered glass into the shaker and, in a separate batch, poured the bottles directly into it. Both batches were shaken and returned to a serving glass with their ingredient volumes and shaken state intact. Only the ticket’s ingredients and the shaker displayed tutorial highlights. The shake target spans 30–70%, and the blood ring turns gold across its wider acceptance window.
+- The cut fruit Play Mode review completed a lemon half and all four slice strokes. Each result appeared in the tray. A high release returned the piece, while a close release added it once to the chosen glass, including a glass held in the other hand. Unused pieces round-tripped in the checkpoint.
 - The shift review recreated the Unity bar from its checkpoint and confirmed the same patron, live ticket, partial drink, bottle stock, service pace, and queued fish patron. Shark practice kept the real checkpoint intact. It also verified a deliberate serve, a saved payout, and the recovery release leaving the order open.
 - The recipe book opened to the current ticket, showed both cherries in Cherry Bomb, and displayed all seven ingredients of The King Slime. Render captures show the original ice and garnish art and the spectral glass effect.
 - The menu Play Mode review moved Adaptive from 18 to 26 recipes after three quick serves, then to 9 after repeated corrections. Selecting fixed tiers showed 9, 18, and 26 recipes. A Hard ticket stayed open after switching to Easy, and its recipe remained available while browsing the nine Easy recipes. The subsequent order used Easy. Desktop passthrough fallback preserved the partial drink and ticket.
@@ -27,9 +28,9 @@ Validated on December 4, 2026 with Unity **6000.5.10f1**.
 - The tracked-tool review repeated fruit cutting and ice shaving with the new 3D knife and shaver. Hovering or flipping the knife registered no cuts. The valid strokes granted both lemon garnishes and an ice ball.
 - In the shaker's XR input path, slow strokes stayed below the green zone, fast strokes overshot, and a steady rhythm filled the gold bar and applied the shaken tag.
 - Play mode renders show the original activity sprites, the bartender's guide, the 3D tools, the vertical shake meter, ingredient bands in mixed drinks, and the uniform fill after shaking.
-- The Android development build produced an 88,952,670-byte `TipsyXR-Quest.apk` and compiled the pixel prop, guidance glow, and translucent hand shaders for the player.
+- The Android development build produced an 88,961,563-byte `TipsyXR-Quest.apk` and compiled the pixel prop, guidance glow, and translucent hand shaders for the player.
 - Package inspection verified the application ID `world.rke.tipsyxr`, version `0.1.0` (code `1`), ARM64, minimum API 32, target API 36, the VR launch category, required hand tracking with the Meta permission, and Quest 3 in the supported device list.
-- APK SHA-256 `B39B15EF8329BB4F8CB7B23772092F2BC3FFB0DBAB95DCA67B58FD7E2F042470`.
+- APK SHA-256 `A5B5CC9A15F48FDBAD860B5FE4A67C4118FEB8F96951610187F72689E3AC5242`.
 - The fork preserves all files inherited from `c2a7cf213cbc944cd9b19c0ea2f0d85ccf3927cc`. The separate original checkout is clean.
 
 The local APK is under `Builds/`. Unity screenshots are in `Builds/Menu-Review/` and `Builds/Layout-Review/`.
@@ -41,6 +42,8 @@ The touch-menu APK ran on a physical Quest 3 with Oculus OpenXR and Vulkan. The 
 The draft tap and revised sink APK installed and ran on the same Quest 3. Quest diagnostics recorded disposal by tipping a held glass in Immersive VR and a switch into and out of Passthrough. The Unity Play Mode review checked the stream and splash positions frame by frame. The APK with upright placement and the lower patron anchor also installed and cold-launched on that headset.
 
 A subsequent APK rejected Passthrough because Unity’s OpenXR feature refresh picked up an orphaned duplicate with Composition Layers disabled. The asset now contains only the settings and features referenced by the package. Android builds check the required composition, session, and camera features. On Quest 3, the repaired build entered Passthrough with a tracking Meta camera and a transparent composition background. The wearer confirmed the physical room was visible again.
+
+On the shaker handling build, Quest 3 diagnostics kept the shaker assigned to the same hand throughout a return pour while the glass fill rose from 54 mL to 250 mL.
 
 ## Quest device check
 

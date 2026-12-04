@@ -16,6 +16,7 @@ namespace TipsyXR.Gameplay
         public DrinkState Drink;
         public DrinkState[] OtherGlasses;
         public DrinkState Shaker;
+        public string[] CutFruit;
         public Amount[] BottleStock;
         public string PatronId;
         public int RegularPatronIndex, FishPatronIndex;

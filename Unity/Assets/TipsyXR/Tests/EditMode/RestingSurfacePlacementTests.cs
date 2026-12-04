@@ -211,6 +211,39 @@ namespace TipsyXR.Tests
             Assert.That(glass.Body.position, Is.EqualTo(lastBodyPosition));
         }
 
+        [TestCase(.22f, true)]
+        [TestCase(1.20f, false)]
+        public void ShakerKeepsItsGripDuringABriefGapAndSetsDownLocallyWhenTrackingStaysLost(float x, bool onCounter)
+        {
+            BoxCollider counter = Surface("Counter", top: .9f);
+            var shaker = Prop(CreatePlacement(counter), out var footprint);
+            footprint.size = new Vector3(.126f, .246f, .126f);
+            typeof(Grabbable).GetProperty("TrackingLossPlacementGrace", InstanceMethods).SetValue(shaker, .35f);
+            shaker.CaptureHome();
+            XRHand hand = Hold(shaker);
+            var lastPose = new Vector3(x, 1.20f, .05f);
+            hand.SetSimulationPose(lastPose, Quaternion.Euler(116f, 0f, 0f), grip: true, trigger: false);
+            typeof(XRHand).GetField("lastGripSample", InstanceMethods).SetValue(hand, 10f);
+            var gap = typeof(XRHand).GetMethod("HandleTrackingGap", InstanceMethods);
+            int drops = 0;
+            shaker.Dropped += _ => drops++;
+
+            gap.Invoke(hand, new object[] { 10.25f });
+            Assert.That(hand.HeldObject, Is.SameAs(shaker));
+            Assert.That(shaker.IsHeld, Is.True);
+
+            gap.Invoke(hand, new object[] { 10.40f });
+            Physics.SyncTransforms();
+            Assert.That(hand.HeldObject, Is.Null);
+            Assert.That(shaker.IsHeld, Is.False);
+            Assert.That(drops, Is.Zero);
+            Assert.That(shaker.Body.position.x, Is.EqualTo(x).Within(.001f));
+            Assert.That(shaker.Body.position.z, Is.EqualTo(lastPose.z).Within(.001f));
+            Assert.That(shaker.Body.isKinematic, Is.EqualTo(onCounter));
+            if (onCounter) AssertBottomOnSurface(footprint, counter.bounds.max.y);
+            else Assert.That(shaker.Body.useGravity, Is.True);
+        }
+
         BoxCollider Surface(string name, float top)
         {
             GameObject surface = Create(name);

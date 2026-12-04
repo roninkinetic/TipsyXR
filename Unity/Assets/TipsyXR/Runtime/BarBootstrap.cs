@@ -104,6 +104,7 @@ namespace TipsyXR
             BuildOnboarding(BarRoot);
             BuildActivityStation(prepStation);
             RestoreShaker();
+            RestoreCutFruit();
             BuildMenu(BarRoot);
             BuildGameMenu();
             if (ControllerMode) gameObject.AddComponent<HandMenuButton>().Configure(LeftHand, RightHand, HeadCamera, ToggleGameMenu);
@@ -367,6 +368,7 @@ namespace TipsyXR
             ReleaseHands();
             foreach (var vessel in glasses) vessel.ClearDrink();
             if (shakerVessel && !Orders.IsPractice) shakerVessel.ClearDrink();
+            if (!Orders.IsPractice) ClearCutFruit();
             ReturnPropsHome();
             RefillHouseBottles();
         }
@@ -374,6 +376,7 @@ namespace TipsyXR
         void ReturnPropsHome()
         {
             foreach (var item in stationProps) item.ResetHome();
+            ReturnCutFruitToTray();
         }
 
         WorldButton Button(Transform parent, string title, Vector3 position, Action action, float width, float height,

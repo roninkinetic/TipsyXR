@@ -66,9 +66,9 @@ namespace TipsyXR.Tests
         }
 
         [Test]
-        public void DrinkGripWaitsForAConfirmedOpening()
+        public void GripConfirmationWaitsForAConfirmedOpening()
         {
-            var confirm = typeof(XRHand).GetMethod("ConfirmDrinkGrip", BindingFlags.Static | BindingFlags.NonPublic);
+            var confirm = typeof(XRHand).GetMethod("ConfirmGripOpening", BindingFlags.Static | BindingFlags.NonPublic);
             float openSince = -1f;
             bool Check(bool pinched, bool drink, float time)
             {
@@ -84,6 +84,36 @@ namespace TipsyXR.Tests
             Assert.That(Check(false, true, 1.042f), Is.True);
             Assert.That(Check(false, true, 1.100f), Is.False);
             Assert.That(Check(false, false, 1.110f), Is.False);
+        }
+
+        [Test]
+        public void CuttingToolFollowsTheBladeGestureExactlyAndWaitsBeforeReleasing()
+        {
+            var hand = Create("Tracked hand").AddComponent<XRHand>();
+            var tool = Create("Knife").AddComponent<Grabbable>();
+            tool.CaptureHome();
+            tool.Released += item => item.ResetHome();
+            typeof(Grabbable).GetProperty("UseReleaseConfirmation", InstanceMember).SetValue(tool, true);
+            Assert.That(hand.TryGrab(tool), Is.True);
+
+            var edgePose = new Vector3(.12f, .91f, .20f);
+            var edgeRotation = Quaternion.Euler(12f, 24f, 0f);
+            hand.transform.SetPositionAndRotation(edgePose, edgeRotation);
+            SampleTrackedGrip(tool, true);
+            Assert.That(tool.GetTrackedPoint(Vector3.zero), Is.EqualTo(edgePose));
+            Assert.That(Quaternion.Angle(tool.GetTrackedRotation(), edgeRotation), Is.LessThan(.01f));
+
+            SampleTrackedGrip(tool, false);
+            hand.transform.position += Vector3.up * .10f;
+            SampleTrackedGrip(tool, false);
+            Assert.That(hand.HeldObject, Is.SameAs(tool));
+            Assert.That(tool.GetTrackedPoint(Vector3.zero), Is.EqualTo(edgePose));
+
+            SampleTrackedGrip(tool, true);
+            Assert.That(tool.GetTrackedPoint(Vector3.zero), Is.EqualTo(hand.transform.position));
+            hand.DropHeld(false);
+            Assert.That(hand.HeldObject, Is.Null);
+            Assert.That(tool.Body.position, Is.EqualTo(Vector3.zero));
         }
 
         [Test]
@@ -246,6 +276,37 @@ namespace TipsyXR.Tests
             Assert.That(left.HeldObject, Is.Null);
             Assert.That(right.TryGrab(cup.Grab), Is.True);
             Assert.That(cup.Grab.Owner, Is.SameAs(right));
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void ShakerPickupKeepsWorldRotationAndUsesRemoteGripPointOnlyWhenAimed(bool fromDistance)
+        {
+            var hand = Create("Hand at an awkward angle").AddComponent<XRHand>();
+            var shaker = Create("Shaker").AddComponent<Grabbable>();
+            var initialRotation = Quaternion.Euler(0f, 28f, 0f);
+            var initialPosition = new Vector3(.44f, 1.12f, .60f);
+            var grip = new Vector3(.003f, -.025f, -.016f);
+            var handRotation = Quaternion.Euler(64f, -22f, 48f);
+            var handPosition = initialPosition + new Vector3(.02f, .07f, fromDistance ? -.7f : -.04f);
+            shaker.transform.SetPositionAndRotation(initialPosition, initialRotation);
+            hand.transform.SetPositionAndRotation(handPosition, handRotation);
+            shaker.AllowRemoteGrab = true;
+            EnableDrinkGrip(shaker);
+            typeof(Grabbable).GetMethod("ConfigureRemoteGripPoint", InstanceMember).Invoke(shaker, new object[] { grip });
+            Assert.That(hand.TryGrab(shaker, fromDistance: fromDistance), Is.True);
+
+            Assert.That(Quaternion.Angle(shaker.GetTrackedRotation(), initialRotation), Is.LessThan(.01f));
+            Vector3 expectedRoot = fromDistance ? handPosition - initialRotation * grip : initialPosition;
+            Assert.That(Vector3.Distance(shaker.GetTrackedPoint(Vector3.zero), expectedRoot), Is.LessThan(.001f));
+            if (fromDistance)
+                Assert.That(Vector3.Distance(shaker.GetTrackedPoint(grip), handPosition), Is.LessThan(.001f));
+            var wristTurn = Quaternion.Euler(48f, 0f, 0f);
+            hand.transform.rotation = wristTurn * handRotation;
+            for (int frame = 0; frame < 12; frame++) SampleTrackedGrip(shaker, true);
+            Assert.That(Quaternion.Angle(shaker.GetTrackedRotation(), wristTurn * initialRotation), Is.LessThan(1f));
+            if (fromDistance)
+                Assert.That(Vector3.Distance(shaker.GetTrackedPoint(grip), handPosition), Is.LessThan(.001f));
         }
 
         [Test]

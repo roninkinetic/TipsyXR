@@ -99,6 +99,7 @@ namespace TipsyXR
                 Drink = ShiftCheckpoint.DrinkState.Capture(Glass.Mix),
                 OtherGlasses = CaptureOtherGlasses(),
                 Shaker = shakerVessel && HasContents(shakerVessel) ? ShiftCheckpoint.DrinkState.Capture(shakerVessel.Mix) : null,
+                CutFruit = CaptureCutFruit(),
                 BottleStock = new ShiftCheckpoint.Amount[shelfBottles.Count],
                 PatronId = currentServicePatron?.Id,
                 RegularPatronIndex = regularPatronIndex,

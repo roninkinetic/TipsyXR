@@ -23,7 +23,7 @@ namespace TipsyXR.Interaction
         internal bool IsSimulated => simulation;
 
         const float GripTrackingGrace = .18f;
-        const float DrinkReleaseDelay = .045f;
+        const float GripReleaseDelay = .045f;
         const float NearbyDrinkRetryWindow = .14f;
         const float DrinkAimTolerance = .034f;
         readonly Collider[] nearby = new Collider[32];
@@ -37,7 +37,7 @@ namespace TipsyXR.Interaction
         Vector3? trackedGripPoint;
         bool simulation, simulatedGrip, simulatedTrigger;
         bool recoveringGrip;
-        float lastGripSample, drinkOpenSince = -1f, retryNearbyDrinkUntil;
+        float lastGripSample, gripOpenSince = -1f, retryNearbyDrinkUntil;
         IXRDragSelectable dragTarget;
 
         Ray Aim => trackedAim ?? new Ray(transform.position, transform.forward);
@@ -65,7 +65,7 @@ namespace TipsyXR.Interaction
                 if (!handInput.TryRead(HandNode == XRNode.LeftHand, lastGrip, lastTrigger, out var sample) ||
                     (!sample.GripAvailable && HeldObject))
                 {
-                    HandleTrackingGap();
+                    HandleTrackingGap(Time.unscaledTime);
                     return;
                 }
                 if (!IsTracked && !recoveringGrip) gripNeedsRelease = triggerNeedsRelease = true;
@@ -73,11 +73,11 @@ namespace TipsyXR.Interaction
                 {
                     recoveringGrip = false;
                     triggerNeedsRelease = true;
-                    if (!sample.Grip && (!HeldObject || !HeldObject.UseDrinkGrip)) InterruptInput();
+                    if (!sample.Grip && (!HeldObject || !HeldObject.ConfirmsTrackedRelease)) InterruptInput();
                 }
                 trackedPinch = sample.Grip;
-                grip = ConfirmDrinkGrip(trackedPinch, HeldObject && HeldObject.UseDrinkGrip,
-                    Time.unscaledTime, ref drinkOpenSince);
+                grip = ConfirmGripOpening(trackedPinch, HeldObject && HeldObject.ConfirmsTrackedRelease,
+                    Time.unscaledTime, ref gripOpenSince);
                 trigger = sample.Select;
                 gripAvailable = sample.GripAvailable;
                 triggerAvailable = sample.SelectAvailable;
@@ -145,12 +145,12 @@ namespace TipsyXR.Interaction
             trackedAim = new Ray(TrackingOrigin.TransformPoint(sample.Aim.origin), TrackingOrigin.TransformDirection(sample.Aim.direction));
         }
 
-        void HandleTrackingGap()
+        void HandleTrackingGap(float now)
         {
             EndDrag();
-            drinkOpenSince = -1f;
+            gripOpenSince = -1f;
             if (HeldObject) HeldObject.CancelTrackedRelease();
-            if (HeldObject && Time.unscaledTime - lastGripSample <= GripTrackingGrace)
+            if (HeldObject && now - lastGripSample <= Mathf.Max(GripTrackingGrace, HeldObject.TrackingLossPlacementGrace))
             {
                 // A covered finger can briefly lose tracking in a held pose. Keep the last safe pose.
                 recoveringGrip = true;
@@ -159,19 +159,19 @@ namespace TipsyXR.Interaction
                 Velocity = AngularVelocity = Vector3.zero;
                 if (Pointer) Pointer.enabled = false;
             }
-            else if (IsTracked || HeldObject) InterruptInput();
+            else if (IsTracked || HeldObject) ResetInput(afterTrackingLoss: true);
             else if (Pointer) Pointer.enabled = false;
         }
 
-        internal static bool ConfirmDrinkGrip(bool pinched, bool holdingDrink, float now, ref float openSince)
+        internal static bool ConfirmGripOpening(bool pinched, bool requiresConfirmation, float now, ref float openSince)
         {
-            if (pinched || !holdingDrink)
+            if (pinched || !requiresConfirmation)
             {
                 openSince = -1f;
                 return pinched;
             }
             if (openSince < 0f) openSince = now;
-            return now - openSince < DrinkReleaseDelay;
+            return now - openSince < GripReleaseDelay;
         }
 
         void UpdateVelocity()
@@ -306,15 +306,20 @@ namespace TipsyXR.Interaction
             InterruptInput();
         }
 
-        internal void InterruptInput()
+        internal void InterruptInput() => ResetInput(afterTrackingLoss: false);
+
+        void ResetInput(bool afterTrackingLoss)
         {
             EndDrag();
-            // An unexpected input loss is not a serve/drop gesture. Return the prop
-            // with its contents intact before the physics step can submit it.
-            if (HeldObject) HeldObject.ResetHome();
+            // Keep contents intact; input interruptions never serve or discard a drink.
+            if (HeldObject)
+            {
+                if (afterTrackingLoss && HeldObject.TrackingLossPlacementGrace > 0f) HeldObject.PlaceAfterTrackingLoss();
+                else HeldObject.ResetHome();
+            }
             IsTracked = false;
             recoveringGrip = false;
-            drinkOpenSince = -1f;
+            gripOpenSince = -1f;
             retryNearbyDrinkUntil = 0f;
             gripNeedsRelease = triggerNeedsRelease = true;
             previousPoseValid = false;
