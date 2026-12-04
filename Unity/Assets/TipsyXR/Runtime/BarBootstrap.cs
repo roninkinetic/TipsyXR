@@ -40,10 +40,11 @@ namespace TipsyXR
 
         IEnumerator Start()
         {
-            if (!ControllerMode || Modes.PreferredMode != ExperienceMode.Passthrough) yield break;
-            float deadline = Time.realtimeSinceStartup + 5f;
-            while (!headsetPose.IsTracked && Time.realtimeSinceStartup < deadline) yield return null;
-            Modes.ApplyPreferredMode();
+            if (!ControllerMode) yield break;
+            // A USB-launched Quest app can wait in the background until the headset is worn.
+            while (!headsetPose.IsTracked) yield return null;
+            if (Modes.TryPlaceBarAtStartup()) ReturnPropsHome();
+            if (Modes.PreferredMode == ExperienceMode.Passthrough) Modes.ApplyPreferredMode();
         }
 
         public void BuildWorld()
@@ -92,14 +93,19 @@ namespace TipsyXR
             BarRoot = Child("Shared bar - survives mode switches", transform);
             var shell = Child("Immersive room only", BarRoot);
             BarEnvironment.Build(shell);
+            BuildPrepFurniture(BarRoot);
             BuildStation(BarRoot);
+            ReadMenuSelection();
             ReadCheckpoint();
+            ApplyMenuDifficulty();
 
             Modes = gameObject.AddComponent<ExperienceModeController>();
             Modes.Configure(HeadCamera, arCamera, shell.gameObject, BarRoot);
             BuildOnboarding(BarRoot);
-            BuildActivityStation(BarRoot);
+            BuildActivityStation(prepStation);
             BuildMenu(BarRoot);
+            BuildGameMenu();
+            if (ControllerMode) gameObject.AddComponent<HandMenuButton>().Configure(LeftHand, RightHand, HeadCamera, ToggleGameMenu);
             BuildShift(BarRoot);
             BuildServiceFeedback(BarRoot);
             if (resumedShift != null)
@@ -130,54 +136,26 @@ namespace TipsyXR
             controller.TrackingOrigin = trackingSpace;
             controller.Pointer = pointer;
             controller.GrabRadius = .15f;
-            // The authored cursor appears at the tracked hand while it points.
-            var sprite = PixelArt(hand, "Tracked sprite hand", Art + "UI/Hand", new Vector3(0, -.012f, .03f), .085f, .085f);
-            if (sprite)
-            {
-                sprite.flipX = node == XRNode.LeftHand;
-                sprite.gameObject.AddComponent<CursorArt>().Bind(controller, HeadCamera);
-            }
+            TrackedHandVisual.Attach(trackingSpace, node);
             return controller;
         }
 
         void BuildStation(Transform root)
         {
-            Shape("Reachable counter", PrimitiveType.Cube, root, new Vector3(0, .84f, .8f), new Vector3(2.5f, .12f, .75f), wood);
+            Shape("Customer service counter", PrimitiveType.Cube, root, new Vector3(0, .84f, .8f), new Vector3(2.5f, .12f, .75f), wood);
             Shape("Brass counter edge", PrimitiveType.Cube, root, new Vector3(0, .90f, .45f), new Vector3(2.5f, .012f, .018f), brass);
             Shape("Left leg", PrimitiveType.Cube, root, new Vector3(-1.08f, .39f, .8f), new Vector3(.1f, .78f, .6f), dark);
             Shape("Right leg", PrimitiveType.Cube, root, new Vector3(1.08f, .39f, .8f), new Vector3(.1f, .78f, .6f), dark);
 
-            var glassObject = Child("Glass", root);
-            glassObject.localPosition = new Vector3(0, 1.02f, .64f);
-            // A flat bottom keeps the prototype cup stable; a capsule would balance on a rounded end.
-            var collision = glassObject.gameObject.AddComponent<BoxCollider>();
-            collision.size = new Vector3(.116f, .20f, .116f);
-            var grab = glassObject.gameObject.AddComponent<Grabbable>();
-            grab.AllowRemoteGrab = true;
-            stationProps.Add(grab);
-            grab.Body.mass = .25f;
-            grab.Body.interpolation = RigidbodyInterpolation.Interpolate;
-            grab.Body.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
-            var mouth = Child("Mouth", glassObject);
-            mouth.localPosition = new Vector3(0, .10f, 0);
-            Glass = glassObject.gameObject.AddComponent<DrinkVessel>();
-            Glass.Initialize(250, "shot", mouth: mouth);
-            Glass.MouthRadius = .056f;
-            if (!PixelProp.AddShotGlass(glassObject, HeadCamera, Glass, .182f, .2f, Vector3.zero))
-                Debug.LogWarning("TipsyXR shot glass art is missing.");
-            grab.CaptureHome();
-
             string[] ingredients = { "gin", "vodka", "rum", "whiskey", "tequila", "spirit", "blood", "beer" };
             for (int i = 0; i < ingredients.Length; i++)
-            {
-                float x = i < 4 ? -.53f - i * .15f : .53f + (i - 4) * .15f;
-                Bottle(root, ingredients[i], new Vector3(x, 1.06f, .86f));
-            }
+                Bottle(prepStation, ingredients[i], ShelfBottlePosition(i));
             foreach (var prop in stationProps)
             {
                 prop.Acquired += UpdateStationContacts;
                 prop.Released += UpdateStationContacts;
             }
+            BuildGlassRack();
 
             var orderBoard = Child("Order ticket", root);
             orderBoard.localPosition = new Vector3(.48f, 1.49f, 1.29f);
@@ -189,13 +167,13 @@ namespace TipsyXR
             Orders = gameObject.AddComponent<OrderManager>();
             Orders.Display = Text("Order", orderBoard, new Vector3(-.226f, .090f, -.019f), "", .034f, Ink, TextAnchor.UpperLeft);
             Orders.PatronDisplay = Text("Patron name", orderBoard, new Vector3(.178f, .151f, -.019f), "", .038f, Ink);
+            BuildPrepTicket();
             Orders.StartGinTutorial();
 
             var serve = Shape("Serve zone", PrimitiveType.Cube, root, new Vector3(.38f, .94f, .64f), new Vector3(.24f, .07f, .23f), wheat);
             serve.GetComponent<Renderer>().enabled = false;
             serviceZone = serve.AddComponent<ServeZone>();
             serviceZone.Orders = Orders;
-            audio.WatchGlass(grab);
             audio.WatchOrders(Orders, serve.transform);
             var coaster = Child("Serving ticket", root);
             coaster.localPosition = new Vector3(.38f, .911f, .64f);
@@ -225,6 +203,7 @@ namespace TipsyXR
             if (!PixelProp.AddBottle(bottle, HeadCamera, id, .135f, .29f, new Vector3(0, .01f, 0), spout))
                 Debug.LogWarning("Missing TipsyXR bottle art: " + id);
             var pour = bottle.gameObject.AddComponent<PourBottle>();
+            pour.PouredInto += SelectGlass;
             shelfBottles.Add(pour);
             pour.IngredientId = id;
             pour.Spout = spout;
@@ -256,12 +235,14 @@ namespace TipsyXR
             Button(panel, "PLACE BAR", new Vector3(0, -.041f, -.02f), Recenter, .354f, .066f);
             Button(panel, "LOWER", new Vector3(-.093f, -.116f, -.02f), () => AdjustHeight(-.05f), .168f, .058f);
             Button(panel, "RAISE", new Vector3(.093f, -.116f, -.02f), () => AdjustHeight(.05f), .168f, .058f);
-            Button(panel, "AUDIO", new Vector3(-.093f, -.190f, -.02f), ToggleAudioSettings, .168f, .057f, BarAudio.Cue.Pause);
-            Button(panel, "RESTOCK", new Vector3(.093f, -.190f, -.02f), RestockStation, .168f, .057f);
+            Button(panel, "AUDIO", new Vector3(-.131f, -.190f, -.02f), ToggleAudioSettings, .110f, .057f, BarAudio.Cue.Pause);
+            Button(panel, "MENU", new Vector3(-.009f, -.190f, -.02f), ToggleMenuDifficulty, .110f, .057f);
+            Button(panel, "RESTOCK", new Vector3(.126f, -.190f, -.02f), RestockStation, .136f, .057f);
             BuildAudioSettings(root);
+            BuildMenuDifficulty(root);
 
             var instruction = ControllerMode
-                ? "Point + grip to grab  /  Tilt to pour  /  Trigger to select"
+                ? "Index pinch to select  /  Middle pinch to grab"
                 : "Drag to grab  /  Hold T to pour  /  Click to select";
             Text("Instructions", root, new Vector3(-.24f, .895f, .417f), instruction, .026f, Paper);
 
@@ -269,21 +250,20 @@ namespace TipsyXR
             actions.localPosition = new Vector3(.92f, 1.33f, 1.13f);
             actions.localRotation = Quaternion.Euler(0, -19, 0);
             Card(actions, "Bar tools card", new Vector2(.34f, .43f), cream);
-            Text("Tools title", actions, new Vector3(0, .169f, -.016f), "BAR TOOLS", .037f, Ink);
+            Text("Tools title", actions, new Vector3(0, .169f, -.016f), "SERVICE", .037f, Ink);
             nextOrderButton = Button(actions, "NEXT ORDER", new Vector3(0, .104f, -.02f), NextRecipe, .265f, .054f);
             Button(actions, "RESET DRINK", new Vector3(0, .040f, -.02f), ResetDrink, .265f, .054f);
-            finishDrawer = BuildGarnishCard(root);
-            Button(actions, "FINISHES", new Vector3(0, -.024f, -.02f), ToggleFinishes, .265f, .054f);
-            Button(actions, "MINIGAMES", new Vector3(0, -.088f, -.02f), ToggleActivityMenu, .265f, .054f);
+            Text("Prep direction", actions, new Vector3(0, -.058f, -.016f), "TURN AROUND\nTO PREPARE DRINKS", .035f, Ink);
             Button(actions, "GUIDE", new Vector3(-.071f, -.152f, -.02f), ToggleGuide, .127f, .054f);
             Button(actions, "RECIPES", new Vector3(.071f, -.152f, -.02f), ToggleRecipeBook, .143f, .054f);
+            BuildPrepControls();
             BuildRecipeBook(root);
         }
 
         GameObject BuildGarnishCard(Transform root)
         {
             var tray = Child("Finish controls", root);
-            tray.localPosition = new Vector3(.91f, 1.71f, 1.14f);
+            tray.localPosition = new Vector3(.66f, 2.085f, .78f);
             tray.localRotation = Quaternion.Euler(0, -19, 0);
             Card(tray, "Finish card paper", new Vector2(.43f, .45f), cream);
             Text("Finish title", tray, new Vector3(0, .184f, -.018f), "DRINK FINISHES", .03f, Ink);
@@ -325,11 +305,12 @@ namespace TipsyXR
             button.label.transform.localPosition += Vector3.right * .014f;
         }
 
-        void AddGarnish(string id)
+        void AddGarnish(string id, DrinkVessel vessel = null)
         {
-            if (Glass.Mix.Garnishes.Count >= 10) { FinishMessage("Maximum 10 garnish pieces reached"); return; }
-            Glass.Mix.Garnishes.Add(id);
-            FinishMessage(id.Replace('_', ' ') + " added (" + Glass.Mix.Garnishes.Count + " garnish pieces)");
+            var mix = (vessel ? vessel : Glass).Mix;
+            if (mix.Garnishes.Count >= 10) { FinishMessage("Maximum 10 garnish pieces reached"); return; }
+            mix.Garnishes.Add(id);
+            FinishMessage(id.Replace('_', ' ') + " added (" + mix.Garnishes.Count + " garnish pieces)");
         }
 
         void AddProcessing(string tag)
@@ -375,7 +356,7 @@ namespace TipsyXR
         {
             CancelActivity();
             ReleaseHands();
-            Glass.ClearDrink();
+            foreach (var vessel in glasses) vessel.ClearDrink();
             ReturnPropsHome();
             RefillHouseBottles();
         }
@@ -438,7 +419,7 @@ namespace TipsyXR
             go.transform.localPosition = position;
             go.transform.localScale = scale;
             go.GetComponent<Renderer>().sharedMaterial = material;
-            if (!collider) { var c = go.GetComponent<Collider>(); c.enabled = false; }
+            if (!collider && go.TryGetComponent<Collider>(out var shapeCollider)) shapeCollider.enabled = false;
             return go;
         }
 

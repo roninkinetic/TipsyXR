@@ -1,3 +1,4 @@
+using System;
 using TipsyXR.Interaction;
 using UnityEngine;
 
@@ -18,6 +19,7 @@ namespace TipsyXR.Gameplay
         public bool IsPouring { get; private set; }
         public bool IsSpilling { get; private set; }
         public Grabbable Grab { get; private set; }
+        public event Action<DrinkVessel> PouredInto;
 
         readonly RaycastHit[] pourHits = new RaycastHit[16];
         float initialMl;
@@ -74,6 +76,7 @@ namespace TipsyXR.Gameplay
             float amount = Mathf.Min(RemainingMl, FlowMlPerSecond * Mathf.Lerp(.25f, 1f, tilt) * Time.deltaTime);
             RemainingMl -= amount;
             float accepted = target ? target.ReceivePour(IngredientId, amount, start, end) : 0f;
+            if (accepted > 0f) PouredInto?.Invoke(target);
             float spilled = amount - accepted;
             IsSpilling = spilled > .0001f;
             SpilledMl += spilled;

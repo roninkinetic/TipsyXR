@@ -14,8 +14,8 @@ namespace TipsyXR
         readonly List<Grabbable> stationProps = new();
         readonly List<PourBottle> shelfBottles = new();
         ServeZone serviceZone;
-        GameObject notificationCard, fillCard;
-        TextMesh notification, modeStatus, fillNumbers, fillHint, serveLabel;
+        GameObject notificationCard, prepNotificationCard, fillCard;
+        TextMesh notification, prepNotification, modeStatus, fillNumbers, fillHint, serveLabel;
         Transform fillBar, targetMark;
         float notificationUntil, nextFeedbackRefresh;
 
@@ -29,8 +29,16 @@ namespace TipsyXR
             notificationCard = updates.gameObject;
             notificationCard.SetActive(false);
 
-            var gauge = Child("Fill guide", root);
-            gauge.localPosition = new Vector3(.183f, .943f, .492f);
+            var prepUpdates = Child("Prep notices", prepStation);
+            prepUpdates.localPosition = new Vector3(.39f, 1.86f, 1.02f);
+            prepUpdates.localRotation = Quaternion.Euler(0, -12f, 0);
+            Card(prepUpdates, "Prep notice paper", new Vector2(.55f, .16f), cream);
+            prepNotification = Text("Prep notice", prepUpdates, new Vector3(0, 0, -.016f), "", .035f, Ink);
+            prepNotificationCard = prepUpdates.gameObject;
+            prepNotificationCard.SetActive(false);
+
+            var gauge = Child("Fill guide", prepStation);
+            gauge.localPosition = new Vector3(.294f, .947f, .537f);
             gauge.localRotation = Quaternion.Euler(61f, 0, 0);
             Card(gauge, "Fill guide paper", new Vector2(.263f, .135f), wheat, .006f);
             fillNumbers = Text("Fill and target", gauge, new Vector3(0, .037f, -.016f), "", .032f, Ink);
@@ -59,22 +67,27 @@ namespace TipsyXR
         void FinishMessage(string message)
         {
             if (!notificationCard || string.IsNullOrWhiteSpace(message)) return;
-            notification.text = Wrap(message, 39);
+            notification.text = prepNotification.text = Wrap(message, 39);
             notificationUntil = Time.unscaledTime + Mathf.Clamp(2.5f + message.Length / 17f, 4f, 9f);
             notificationCard.SetActive(true);
+            prepNotificationCard.SetActive(true);
         }
 
         void UpdateServiceFeedback()
         {
             float now = Time.unscaledTime;
-            if (notificationCard.activeSelf && now >= notificationUntil) notificationCard.SetActive(false);
+            if (notificationCard.activeSelf && now >= notificationUntil)
+            {
+                notificationCard.SetActive(false);
+                prepNotificationCard.SetActive(false);
+            }
             if (now < nextFeedbackRefresh) return;
             nextFeedbackRefresh = now + .1f;
             DisplayMode(Modes.CurrentMode);
 
             if (Application.isFocused) RecoverDroppedProps();
             bool openTicket = Orders.CurrentRecipe != null && !Orders.CurrentOrderComplete;
-            bool ready = openTicket && Glass.Grab.IsHeld && serviceZone.CanServeAtPlacement(Glass)
+            bool ready = openTicket && (HandCanServe(LeftHand) || HandCanServe(RightHand))
                 && (!patronTutorial.Visible || patronTutorial.Stage != PatronStage.Greeting);
             string serveText = ready ? "RELEASE" : "SERVE";
             if (serveLabel.text != serveText)
@@ -125,6 +138,9 @@ namespace TipsyXR
             }
         }
 
+        bool HandCanServe(XRHand hand) => hand.HeldObject &&
+            hand.HeldObject.TryGetComponent<DrinkVessel>(out var vessel) && serviceZone.CanServeAtPlacement(vessel);
+
         void RecoverDroppedProps()
         {
             bool recovered = false;
@@ -132,7 +148,7 @@ namespace TipsyXR
             {
                 if (prop.IsHeld) continue;
                 Vector3 local = BarRoot.InverseTransformPoint(prop.Body.position);
-                if (local.y >= .28f && Mathf.Abs(local.x) <= 1.8f && local.z >= -.45f && local.z <= 1.65f) continue;
+                if (local.y >= .28f && Mathf.Abs(local.x) <= 1.8f && Mathf.Abs(local.z) <= 1.65f) continue;
                 prop.ResetHome();
                 recovered = true;
             }

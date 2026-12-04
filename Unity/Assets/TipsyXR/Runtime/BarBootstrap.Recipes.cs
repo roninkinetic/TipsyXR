@@ -45,16 +45,18 @@ namespace TipsyXR
 
             recipePreparation = Text("Preparation requirements", page, new Vector3(.040f, .092f, -.017f), "",
                 .037f, Ink, TextAnchor.UpperLeft);
-            Button(page, "PREV", new Vector3(-.287f, -.241f, -.021f), () => PageRecipe(-1), .127f, .062f);
-            Button(page, "NEXT", new Vector3(-.142f, -.241f, -.021f), () => PageRecipe(1), .127f, .062f);
-            Button(page, "THIS ORDER", new Vector3(.046f, -.241f, -.021f), OpenOrderRecipe, .205f, .062f);
-            Button(page, "CLOSE", new Vector3(.274f, -.241f, -.021f), ToggleRecipeBook, .172f, .062f);
+            Button(page, "PREV", new Vector3(-.290f, -.241f, -.021f), () => PageRecipe(-1), .118f, .062f);
+            Button(page, "NEXT", new Vector3(-.154f, -.241f, -.021f), () => PageRecipe(1), .118f, .062f);
+            Button(page, "THIS ORDER", new Vector3(.022f, -.241f, -.021f), OpenOrderRecipe, .198f, .062f);
+            Button(page, "MENU", new Vector3(.194f, -.241f, -.021f), ToggleMenuDifficulty, .112f, .062f);
+            Button(page, "CLOSE", new Vector3(.326f, -.241f, -.021f), ToggleRecipeBook, .130f, .062f);
             recipeCard = page.gameObject;
             recipeCard.SetActive(false);
         }
 
         void ToggleRecipeBook()
         {
+            if (TryToggleGameMenuPage(recipeCard)) return;
             bool open = !recipeCard.activeSelf;
             if (open)
             {
@@ -63,6 +65,7 @@ namespace TipsyXR
                 finishDrawer.SetActive(false);
                 activityMenu.SetActive(false);
                 audioCard.SetActive(false);
+                menuCard.SetActive(false);
                 OpenOrderRecipe();
             }
             recipeCard.SetActive(open);
@@ -72,27 +75,31 @@ namespace TipsyXR
         void OpenOrderRecipe()
         {
             var order = Orders.CurrentRecipe;
+            var recipes = RecipeCatalog.ForDifficulty(Orders.Difficulty);
             recipePageIndex = -1;
-            for (int i = 0; i < RecipeCatalog.All.Count; i++)
-                if (RecipeCatalog.All[i].Id == order.Id) { recipePageIndex = i; break; }
+            for (int i = 0; i < recipes.Count; i++)
+                if (recipes[i].Id == order.Id) { recipePageIndex = i; break; }
 
             DrawRecipe(order);
         }
 
         void PageRecipe(int step)
         {
-            int count = RecipeCatalog.All.Count;
+            var recipes = RecipeCatalog.ForDifficulty(Orders.Difficulty);
+            int count = recipes.Count;
             recipePageIndex = recipePageIndex < 0 ? (step > 0 ? 0 : count - 1)
                 : (recipePageIndex + step + count) % count;
-            DrawRecipe(RecipeCatalog.All[recipePageIndex]);
+            DrawRecipe(recipes[recipePageIndex]);
         }
 
         void DrawRecipe(RecipeDefinition recipe)
         {
             recipeTitle.text = recipe.DisplayName;
             bool activeOrder = Orders.CurrentRecipe.Id == recipe.Id;
-            recipePage.text = recipePageIndex < 0 ? "TUTORIAL ORDER"
-                : $"{(activeOrder ? "ACTIVE ORDER  /  " : "")}{recipePageIndex + 1} OF {RecipeCatalog.All.Count}";
+            string label = DifficultyLabel(Orders.Difficulty);
+            recipePage.text = recipePageIndex < 0
+                ? Orders.IsGinTutorial ? "TUTORIAL ORDER" : $"ACTIVE ORDER  /  OFF THE {label} MENU"
+                : $"{(activeOrder ? "ACTIVE ORDER  /  " : "")}{label}  /  {recipePageIndex + 1} OF {RecipeCatalog.ForDifficulty(Orders.Difficulty).Count}";
 
             foreach (var art in recipeBottleArt.Values) art.gameObject.SetActive(false);
             foreach (var line in recipeAmounts) line.text = "";

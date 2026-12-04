@@ -38,9 +38,14 @@ namespace TipsyXR.Interaction
 
         public void CaptureHome()
         {
-            homeParent = transform.parent;
-            homePosition = transform.localPosition;
-            homeRotation = transform.localRotation;
+            SetHome(transform.parent, transform.localPosition, transform.localRotation);
+        }
+
+        public void SetHome(Transform parent, Vector3 localPosition, Quaternion localRotation)
+        {
+            homeParent = parent;
+            homePosition = localPosition;
+            homeRotation = localRotation;
             hasHome = true;
         }
 

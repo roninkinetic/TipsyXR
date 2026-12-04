@@ -1,0 +1,116 @@
+using System.Collections.Generic;
+using System.Reflection;
+using NUnit.Framework;
+using TipsyXR.Gameplay;
+using TipsyXR.Interaction;
+using UnityEngine;
+
+namespace TipsyXR.Tests
+{
+    public sealed class DrinkSinkTests
+    {
+        const BindingFlags Callback = BindingFlags.Instance | BindingFlags.NonPublic;
+        readonly List<GameObject> objects = new();
+
+        [TearDown]
+        public void TearDown()
+        {
+            for (int i = objects.Count - 1; i >= 0; i--)
+                if (objects[i]) Object.DestroyImmediate(objects[i]);
+            objects.Clear();
+        }
+
+        [Test]
+        public void HoldingAnInvertedGlassOverTheBasinClearsOnlyThatGlass()
+        {
+            var sink = Create("Sink").AddComponent<DrinkSink>();
+            var shot = CreateVessel("Shot", 250f, "shot");
+            var beer = CreateVessel("Beer glass", 450f, "beer");
+            Track(sink, shot);
+            Track(sink, beer);
+            shot.Mix.AddLiquid("gin", 60f);
+            shot.Mix.HasIce = true;
+            shot.Mix.Garnishes.Add("olive");
+            shot.Mix.AddProcessing("shaken");
+            beer.Mix.AddLiquid("beer", 150f);
+            var hand = Create("Prep hand").AddComponent<XRHand>();
+            Vector3 height = shot.Grab.Body.position;
+            hand.SetSimulationPose(height, Quaternion.identity, true, false);
+            Assert.That(hand.TryGrab(shot.Grab, alignToGrip: false), Is.True);
+            var disposed = new List<DrinkVessel>();
+            sink.Drained += disposed.Add;
+
+            Tick(sink);
+            Assert.That(shot.Mix.TotalMl, Is.EqualTo(60f), "An upright glass should stay full.");
+
+            Quaternion inverted = Quaternion.Euler(180f, 0f, 0f);
+            hand.SetSimulationPose(height + Vector3.right * .3f, inverted, true, false);
+            Tick(sink);
+            Assert.That(shot.Mix.TotalMl, Is.EqualTo(60f), "The glass mouth must be inside the basin opening.");
+
+            hand.SetSimulationPose(height, inverted, true, false);
+            Tick(sink);
+            Tick(sink);
+            Assert.That(disposed, Is.EqualTo(new[] { shot }));
+            Assert.That(hand.HeldObject, Is.SameAs(shot.Grab));
+            Assert.That(shot.Mix.TotalMl, Is.Zero);
+            Assert.That(shot.Mix.HasIce, Is.False);
+            Assert.That(shot.Mix.Garnishes, Is.Empty);
+            Assert.That(shot.Mix.ProcessingTags, Is.Empty);
+            Assert.That(shot.Mix.GlassType, Is.EqualTo("shot"));
+            Assert.That(beer.Mix.TotalMl, Is.EqualTo(150f));
+        }
+
+        [Test]
+        public void DeliberateDropOverBasinEmptiesASecondGlassWithoutReturningItHome()
+        {
+            var sink = Create("Sink").AddComponent<DrinkSink>();
+            var beer = CreateVessel("Beer glass", 450f, "beer");
+            Track(sink, beer);
+            beer.Mix.AddLiquid("beer", 200f);
+            var hand = Create("Prep hand").AddComponent<XRHand>();
+            Vector3 position = beer.Grab.Body.position;
+            hand.SetSimulationPose(position, Quaternion.identity, true, false);
+
+            Tick(sink);
+            Assert.That(beer.Mix.TotalMl, Is.EqualTo(200f), "A resting glass should stay full.");
+            Assert.That(hand.TryGrab(beer.Grab, alignToGrip: false), Is.True);
+            hand.ReleaseHeld(false);
+            Assert.That(beer.Mix.TotalMl, Is.EqualTo(200f), "A forced release is not disposal.");
+
+            Assert.That(hand.TryGrab(beer.Grab, alignToGrip: false), Is.True);
+            hand.DropHeld(false);
+            Assert.That(beer.Mix.TotalMl, Is.Zero);
+            Assert.That(beer.Mix.GlassType, Is.EqualTo("beer"));
+            Assert.That(beer.Grab.Body.position, Is.EqualTo(position));
+            Assert.That(beer.Grab.IsHeld, Is.False);
+            Assert.That(hand.TryGrab(beer.Grab, alignToGrip: false), Is.True, "The glass remains retrievable.");
+        }
+
+        GameObject Create(string name)
+        {
+            var instance = new GameObject(name);
+            objects.Add(instance);
+            return instance;
+        }
+
+        DrinkVessel CreateVessel(string name, float capacity, string glassType)
+        {
+            var instance = Create(name);
+            instance.transform.position = Vector3.up * .19f;
+            instance.AddComponent<BoxCollider>();
+            var mouth = Create(name + " rim").transform;
+            mouth.SetParent(instance.transform, false);
+            mouth.localPosition = Vector3.up * .1f;
+            var vessel = instance.AddComponent<DrinkVessel>();
+            vessel.Initialize(capacity, glassType, mouth: mouth);
+            vessel.Grab.CaptureHome();
+            return vessel;
+        }
+
+        static void Track(DrinkSink sink, DrinkVessel vessel) => typeof(DrinkSink).GetMethod("OnTriggerEnter", Callback)
+            .Invoke(sink, new object[] { vessel.GetComponent<Collider>() });
+
+        static void Tick(DrinkSink sink) => typeof(DrinkSink).GetMethod("FixedUpdate", Callback).Invoke(sink, null);
+    }
+}

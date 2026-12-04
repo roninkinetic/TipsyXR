@@ -54,8 +54,9 @@ namespace TipsyXR.Gameplay.Minigames
             input.Configure(inputReady);
         }
 
-        public void Begin(bool desktop)
+        public void Begin(bool desktop, DrinkVessel drink = null)
         {
+            if (drink) cup = drink;
             keyboard = desktop;
             IsRunning = true;
             started = interrupted = false;
@@ -102,7 +103,7 @@ namespace TipsyXR.Gameplay.Minigames
         }
 
         string WaitingHint(bool held) => held ? "Shake back and forth" : keyboard
-            ? "Drag or alternate Q / E" : "Grip the shaker to begin";
+            ? "Drag or alternate Q / E" : "Pinch thumb and middle to grab";
 
         void AcceptKey(int key)
         {
@@ -154,7 +155,7 @@ namespace TipsyXR.Gameplay.Minigames
                 HeldInBand += dt;
             else
                 HeldInBand = Mathf.Max(0f, HeldInBand - dt * .5f);
-            string hint = !engaged ? "Grip the shaker" : Level > GoalMax ? "Slow down" :
+            string hint = !engaged ? WaitingHint(false) : Level > GoalMax ? "Slow down" :
                 buildingHold ? "Keep that rhythm" : "Shake a little faster";
             Draw(hint, buildingHold);
             if (HeldInBand >= HoldSeconds) Finish(true, "Shaken. Serve when ready.");

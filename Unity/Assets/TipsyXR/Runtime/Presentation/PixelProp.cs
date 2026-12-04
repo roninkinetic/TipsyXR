@@ -1,12 +1,13 @@
 using TipsyXR.Gameplay;
+using TipsyXR.Interaction;
 using UnityEngine;
 using UnityEngine.Rendering;
 
 namespace TipsyXR.Presentation
 {
     /// <summary>
-    /// Draws original prop art on one plane shared by both eyes. Local yaw keeps
-    /// the art legible while the body's tracked position and tilt stay in control.
+    /// Draws original prop art on one plane shared by both eyes. When a held
+    /// prop is seen end-on, the art turns about its opening to stay readable.
     /// </summary>
     public sealed class PixelProp : MonoBehaviour
     {
@@ -21,8 +22,11 @@ namespace TipsyXR.Presentation
         static readonly int LiquidLayersId = Shader.PropertyToID("_LiquidLayers");
         static readonly int LiquidLayerCountId = Shader.PropertyToID("_LiquidLayerCount");
         static readonly int SpectralId = Shader.PropertyToID("_Spectral");
+        static readonly int WriteDepthId = Shader.PropertyToID("_WriteDepth");
 
         Camera viewer;
+        Grabbable grab;
+        Vector3 openingAnchor;
         Mesh quad;
         Material material;
         MeshRenderer rendererForArt;
@@ -49,14 +53,21 @@ namespace TipsyXR.Presentation
             // Keep the opening on the physical spout's local-Y axis as the art yaws.
             localCenter.x += (crop.center.x - opening.x) * metresPerPixel;
             localCenter.y = artworkBottom + visibleHeight * .5f;
+            float openingHeight = artworkBottom + (crop.yMax - opening.y) * metresPerPixel;
             var prop = Create(body, viewer, texture, crop, visibleWidth, visibleHeight, localCenter, "Bottle sprite");
             if (!prop) return false;
+            prop.openingAnchor = new Vector3(0f, openingHeight, localCenter.z);
+            // The bottle source art has only transparent and fully opaque pixels.
+            prop.material.SetFloat(WriteDepthId, 1f);
+            prop.material.renderQueue = (int)RenderQueue.AlphaTest;
+            prop.material.SetOverrideTag("RenderType", "TransparentCutout");
             if (spout && spout.parent == body)
             {
                 var openingPosition = spout.localPosition;
-                openingPosition.y = artworkBottom + (crop.yMax - opening.y) * metresPerPixel;
+                openingPosition.y = openingHeight;
                 spout.localPosition = openingPosition;
             }
+            prop.FaceViewer();
             return true;
         }
 
@@ -73,10 +84,14 @@ namespace TipsyXR.Presentation
             var prop = Create(body, viewer, outline, crop, width, height, localCenter, "Shot glass sprite");
             if (!prop) return false;
             prop.vessel = vessel;
+            prop.openingAnchor = localCenter + Vector3.up * (height * .5f);
             prop.artProperties.SetTexture(GlassTextureId, sheen);
             prop.artProperties.SetFloat(HasGlassId, 1f);
+            // Keep each glass and its finishes in the same transparent sort group.
+            prop.gameObject.AddComponent<SortingGroup>();
             prop.gameObject.AddComponent<GlassFinishArt>().Bind(vessel);
             prop.UpdateFill();
+            prop.FaceViewer();
             return true;
         }
 
@@ -90,6 +105,7 @@ namespace TipsyXR.Presentation
             art.transform.SetParent(body, false);
             var prop = art.AddComponent<PixelProp>();
             prop.viewer = camera;
+            prop.grab = body.GetComponent<Grabbable>();
             prop.quad = MakeQuad(width, height, center);
             art.AddComponent<MeshFilter>().sharedMesh = prop.quad;
             prop.rendererForArt = art.AddComponent<MeshRenderer>();
@@ -107,7 +123,6 @@ namespace TipsyXR.Presentation
                 crop.width / (float)texture.width,
                 crop.height / (float)texture.height));
             prop.rendererForArt.SetPropertyBlock(prop.artProperties);
-            prop.FaceViewer();
             return prop;
         }
 
@@ -138,13 +153,39 @@ namespace TipsyXR.Presentation
 
         public void FaceViewer()
         {
-            if (!viewer || !transform.parent) return;
-            var localView = transform.parent.InverseTransformPoint(viewer.transform.position);
+            var body = transform.parent;
+            if (!viewer || !body) return;
+            var localView = body.InverseTransformPoint(viewer.transform.position);
+            if (grab && grab.IsHeld && localView.sqrMagnitude > 1e-6f)
+            {
+                var localHeadUp = body.InverseTransformDirection(viewer.transform.up);
+                var rotation = HeldArtRotation(localView.normalized, localHeadUp);
+                transform.SetLocalPositionAndRotation(openingAnchor - rotation * openingAnchor, rotation);
+                return;
+            }
+
+            transform.localPosition = Vector3.zero;
             localView.y = 0;
             if (localView.sqrMagnitude < .0025f) return;
 
             // The artwork reads left to right from its -Z side.
             transform.localRotation = Quaternion.LookRotation(-localView, Vector3.up);
+        }
+
+        static Quaternion HeldArtRotation(Vector3 view, Vector3 headUp)
+        {
+            float vertical = Mathf.Abs(view.y);
+            float pitch = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.62f, .90f, vertical));
+            var horizontal = new Vector3(view.x, 0f, view.z);
+            var front = pitch >= 1f ? view : Vector3.Slerp(horizontal.normalized, view, pitch);
+            var up = Vector3.ProjectOnPlane(Vector3.up, front);
+            var screenUp = Vector3.ProjectOnPlane(headUp, front);
+            float roll = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.88f, .98f, vertical));
+            if (roll >= 1f && screenUp.sqrMagnitude > 1e-6f) up = screenUp;
+            else if (roll > 0f && screenUp.sqrMagnitude > 1e-6f)
+                up = Quaternion.AngleAxis(Vector3.SignedAngle(up, screenUp, front) * roll, front) * up;
+            if (up.sqrMagnitude < 1e-6f) up = Vector3.ProjectOnPlane(Vector3.forward, front);
+            return Quaternion.LookRotation(-front, up);
         }
 
         void UpdateFill()
@@ -245,8 +286,15 @@ namespace TipsyXR.Presentation
 
         void OnDestroy()
         {
-            if (quad) Destroy(quad);
-            if (material) Destroy(material);
+            DestroyGenerated(quad);
+            DestroyGenerated(material);
+        }
+
+        static void DestroyGenerated(Object generated)
+        {
+            if (!generated) return;
+            if (Application.isPlaying) Destroy(generated);
+            else DestroyImmediate(generated);
         }
     }
 }

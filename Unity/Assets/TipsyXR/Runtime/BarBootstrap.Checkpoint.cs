@@ -21,8 +21,9 @@ namespace TipsyXR
             if (!ShiftCheckpoint.TryDecode(json, out var checkpoint) || !Orders.TryRestoreSnapshot(checkpoint.Order)) return;
             resumedShift = checkpoint;
             resumedTutorial = Orders.IsGinTutorial;
+            if (!resumedTutorial) pacing.TryRestoreSnapshot(checkpoint.Pace);
             lastCheckpointJson = json;
-            checkpoint.Drink?.Restore(Glass.Mix);
+            RestoreGlasses(checkpoint);
             if (checkpoint.BottleStock == null) return;
             foreach (var bottle in shelfBottles)
             {
@@ -47,7 +48,6 @@ namespace TipsyXR
             }
 
             var checkpoint = resumedShift;
-            pacing.TryRestoreSnapshot(checkpoint.Pace);
             fishOrderWaiting = checkpoint.FishOrderWaiting;
             regularPatronIndex = Mathf.Max(0, checkpoint.RegularPatronIndex) % PatronCatalog.Regular.Count;
             fishPatronIndex = Mathf.Max(0, checkpoint.FishPatronIndex) % PatronCatalog.Fish.Count;
@@ -66,7 +66,7 @@ namespace TipsyXR
 
         PatronProfile FindResumedPatron(string id)
         {
-            var candidates = Orders.CurrentRecipe.Id == "fish_oil" ? PatronCatalog.Fish : PatronCatalog.Regular;
+            var candidates = Orders.CurrentRecipe.Id == RecipeCatalog.FishingRewardId ? PatronCatalog.Fish : PatronCatalog.Regular;
             foreach (var patron in candidates)
                 if (patron.Id == id) return patron;
             foreach (var patron in candidates)
@@ -92,6 +92,7 @@ namespace TipsyXR
                 Order = order,
                 Pace = pacing.CaptureSnapshot(),
                 Drink = ShiftCheckpoint.DrinkState.Capture(Glass.Mix),
+                OtherGlasses = CaptureOtherGlasses(),
                 BottleStock = new ShiftCheckpoint.Amount[shelfBottles.Count],
                 PatronId = currentServicePatron?.Id,
                 RegularPatronIndex = regularPatronIndex,

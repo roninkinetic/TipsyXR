@@ -1,4 +1,5 @@
 using System;
+using TipsyXR.Gameplay;
 using TipsyXR.Gameplay.Minigames;
 using TipsyXR.Interaction;
 using TipsyXR.Presentation;
@@ -14,19 +15,20 @@ namespace TipsyXR
         Activity? selectedActivity;
         GameObject activityMenu, activityCard, cutScene, shakeScene, fishingScene, bloodScene;
         TextMesh activityTitle, activityBody;
-        WorldButton activityStart, fishingReel;
+        WorldButton activityStart;
         CuttingStation cutting;
         ShakerMinigame shaking;
         FishingMinigame fishing;
         BloodMinigame blood;
         Grabbable knife, iceShaver, shaker, rod;
+        DrinkVessel activityGlass;
         bool activityRunning, showNextActivityLesson, cutRewardEarned, fishOrderWaiting;
         string cuttingMessage;
 
         void BuildActivityStation(Transform root)
         {
             var menu = Child("Minigame menu", root);
-            menu.localPosition = new Vector3(.91f, 1.80f, 1.13f);
+            menu.localPosition = new Vector3(.66f, 2.085f, .78f);
             menu.localRotation = Quaternion.Euler(0, -19, 0);
             Card(menu, "Minigame menu paper", new Vector2(.43f, .43f), cream);
             Text("Minigame menu title", menu, new Vector3(0, .166f, -.016f), "MINIGAMES", .047f, Ink);
@@ -41,7 +43,7 @@ namespace TipsyXR
             activityMenu.SetActive(false);
 
             var card = Child("Minigame lesson", root);
-            card.localPosition = new Vector3(-.43f, 1.54f, .97f);
+            card.localPosition = new Vector3(-.43f, 1.65f, .78f);
             card.localRotation = Quaternion.Euler(0, 14, 0);
             Card(card, "Minigame lesson paper", new Vector2(.53f, .35f), wheat);
             activityTitle = Text("Minigame lesson title", card, new Vector3(0, .129f, -.019f), "", .047f, Ink);
@@ -116,7 +118,7 @@ namespace TipsyXR
             shaker.ConfigureGrip(StationToolArt.ShakerGrip, Vector3.forward);
             StationToolArt.CreateShaker(shaker.transform);
             var panel = Child("Shaker meter", station);
-            panel.localPosition = new Vector3(.25f, 1.47f, 1.02f);
+            panel.localPosition = new Vector3(.18f, 1.63f, .78f);
             const float trackHeight = .250f, trackCenter = .018f, trackBottom = trackCenter - trackHeight * .5f;
             const float markerHeight = .048f, markerTravel = trackHeight - markerHeight;
             const float paceX = -.031f, holdX = .056f;
@@ -149,7 +151,7 @@ namespace TipsyXR
             rod = MakeTool(station, "Fishing rod", new Vector3(-.267f, 1.13f, .60f), new Vector3(.17f, .35f, .10f));
             PixelArt(rod.transform, "Tool sprite", Art + "Minigames/rod", Vector3.zero, .29f, .38f);
             var panel = Child("Fishing card", station);
-            panel.localPosition = new Vector3(.27f, 1.48f, 1.08f);
+            panel.localPosition = new Vector3(.18f, 1.63f, .78f);
             Card(panel, "Fishing paper", new Vector2(.46f, .50f), cream);
             PixelArt(panel, "Fish icon", Art + "Minigames/fish", new Vector3(-.160f, .196f, -.020f), .047f, .051f);
             Text("Fishing title", panel, new Vector3(.018f, .195f, -.019f), "FISHING", .049f, Ink);
@@ -162,7 +164,7 @@ namespace TipsyXR
                 if (won) fishOrderWaiting = true;
                 FinishActivity(won, won ? "A fish patron is waiting. Take the next order." : "The fish got away. Try again from Minigames.");
             }, rod, ActivityInputReady);
-            fishingReel = Button(panel, "REEL", new Vector3(0, -.199f, -.025f), fishing.AttemptReel, .22f, .056f);
+            Button(panel, "REEL", new Vector3(0, -.199f, -.025f), fishing.AttemptReel, .22f, .056f);
             station.gameObject.SetActive(false);
             return station.gameObject;
         }
@@ -171,7 +173,7 @@ namespace TipsyXR
         {
             var station = Child("Blood collection station", root);
             var panel = Child("Blood collection card", station);
-            panel.localPosition = new Vector3(.29f, 1.46f, 1.06f);
+            panel.localPosition = new Vector3(.18f, 1.63f, .78f);
             Card(panel, "Blood collection paper", new Vector2(.55f, .47f), cream);
             PixelArt(panel, "Original blood icon", Art + "Minigames/blood", new Vector3(-.207f, .178f, -.022f), .048f, .054f);
             Text("Blood collection title", panel, new Vector3(.020f, .180f, -.020f), "COLLECT BLOOD", .047f, Ink);
@@ -216,6 +218,7 @@ namespace TipsyXR
             finishDrawer.SetActive(false);
             audioCard.SetActive(false);
             recipeCard.SetActive(false);
+            menuCard.SetActive(false);
             activityMenu.SetActive(open);
             if (!open) showNextActivityLesson = false;
             RefreshPatronCard();
@@ -229,6 +232,7 @@ namespace TipsyXR
             guide.SetActive(false);
             audioCard.SetActive(false);
             recipeCard.SetActive(false);
+            menuCard.SetActive(false);
             finishDrawer.SetActive(open);
             RefreshPatronCard();
         }
@@ -241,6 +245,7 @@ namespace TipsyXR
             guide.SetActive(false);
             audioCard.SetActive(false);
             recipeCard.SetActive(false);
+            menuCard.SetActive(false);
             selectedActivity = activity;
             activityCard.SetActive(true);
             activityTitle.text = ActivityTitle(activity);
@@ -274,6 +279,7 @@ namespace TipsyXR
             }
 
             ReleaseHands();
+            activityGlass = Glass;
             activityRunning = true;
             activityStart.gameObject.SetActive(false);
             switch (activity)
@@ -281,12 +287,11 @@ namespace TipsyXR
                 case Activity.Shake:
                     shakeScene.SetActive(true);
                     shaker.ResetHome();
-                    shaking.Begin(!ControllerMode);
+                    shaking.Begin(!ControllerMode, activityGlass);
                     break;
                 case Activity.Fishing:
                     fishingScene.SetActive(true);
                     rod.ResetHome();
-                    fishingReel.gameObject.SetActive(!ControllerMode);
                     fishing.Begin(ControllerMode);
                     break;
                 case Activity.Blood:
@@ -299,7 +304,7 @@ namespace TipsyXR
                     var tool = activity == Activity.Ice ? iceShaver : knife;
                     if (cutting.Begin(activity == Activity.Ice ? CuttingTask.IceBall :
                         activity == Activity.LemonHalf ? CuttingTask.LemonHalf : CuttingTask.LemonSlice))
-                        Physics.IgnoreCollision(tool.GetComponent<Collider>(), Glass.GetComponent<Collider>());
+                        Physics.IgnoreCollision(tool.GetComponent<Collider>(), activityGlass.GetComponent<Collider>());
                     else
                         FinishActivity(false, "The cutting board could not start.");
                     break;
@@ -309,8 +314,8 @@ namespace TipsyXR
         void CompleteCut(string garnish)
         {
             cutRewardEarned = true;
-            if (garnish == "ice_ball") Glass.Mix.HasIce = true;
-            else AddGarnish(garnish);
+            if (garnish == "ice_ball") activityGlass.Mix.HasIce = true;
+            else AddGarnish(garnish, activityGlass);
         }
 
         void FinishActivity(bool success, string message)
@@ -326,7 +331,7 @@ namespace TipsyXR
             if (success) SaveCheckpoint();
         }
 
-        bool ActivityInputReady() => !applicationPaused && (!ControllerMode ||
+        bool ActivityInputReady() => !applicationPaused && !GameMenuIsOpen && (!ControllerMode ||
             (Application.isFocused && headsetPose.IsTracked && (LeftHand.IsTracked || RightHand.IsTracked)));
 
         void CancelActivity()
@@ -334,6 +339,7 @@ namespace TipsyXR
             if (!selectedActivity.HasValue) return;
             selectedActivity = null;
             activityRunning = false;
+            activityGlass = null;
             cutting.Cancel();
             shaking.Cancel();
             fishing.Cancel();
@@ -372,19 +378,19 @@ namespace TipsyXR
         static string ActivityInstructions(Activity activity) => activity switch
         {
             Activity.Shake => ControllerMode
-                ? "Pour two ingredients. Grip the shaker and use short, even strokes. Keep the icon in green until the gold bar fills."
+                ? "Pour two ingredients first. Hold\nthe shaker with a middle pinch.\nShake evenly to stay in green\nuntil the gold bar fills."
                 : "Pour two ingredients. Drag the shaker back and forth or alternate Q and E. Keep the icon in green until the gold bar fills.",
             Activity.LemonHalf or Activity.LemonSlice => ControllerMode
-                ? "Grip the knife. The gold ring shows blade contact. Sweep along the dotted guide and lift between cuts."
+                ? "Hold the knife with a middle pinch.\nThe gold ring shows blade contact.\nCut along the dotted guide and lift\nbetween cuts."
                 : "Drag the knife through the lemon along the dotted guide. Release and grab again between cuts.",
             Activity.Ice => ControllerMode
-                ? "Grip the shaver. The gold ring shows blade contact. Shave the green rim and keep the red core intact."
+                ? "Hold the shaver with a middle pinch.\nThe gold ring shows blade contact.\nShave the green rim and keep the\nred core intact."
                 : "Drag the ice shaver across the green rim. Leave the red core intact and release between strokes.",
             Activity.Fishing => ControllerMode
-                ? "Grip the rod. Pull the trigger as the needle enters the gold zone. Land five reels to bring in a fish patron."
+                ? "Hold the rod with a middle pinch.\nOn gold, pinch thumb and index.\nYou can point your free hand at\nREEL and pinch. Land five reels."
                 : "Press REEL when the needle enters the gold zone. While dragging the rod, Space also reels. Land five reels.",
             _ => ControllerMode
-                ? "Point at a drop. Pull the trigger as the shrinking ring reaches its edge to refill the blood bottle."
+                ? "Point at a drop. Touch your index\nfinger to your thumb when the rings\nmeet to refill the blood bottle."
                 : "Click each drop as the shrinking ring reaches its edge to refill the blood bottle."
         };
     }

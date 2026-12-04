@@ -19,6 +19,7 @@ namespace TipsyXR.Interaction
         Quaternion objectRotation;
         bool activeLastFrame;
         readonly InteractionRay selectionRay = new InteractionRay();
+        IXRDragSelectable dragTarget;
 
         void Start()
         {
@@ -35,6 +36,7 @@ namespace TipsyXR.Interaction
             {
                 if (activeLastFrame)
                 {
+                    EndDrag();
                     if (LeftHand) LeftHand.StopSimulation();
                     if (RightHand) RightHand.StopSimulation();
                 }
@@ -60,12 +62,21 @@ namespace TipsyXR.Interaction
             (Rig ? Rig : View.transform).position += move;
 
             var ray = View.ScreenPointToRay(Input.mousePosition);
-            bool grip = Input.GetMouseButton(0);
+            bool mouseDown = Input.GetMouseButton(0);
+            if (dragTarget != null)
+            {
+                if (mouseDown) dragTarget.UpdateDrag(ray);
+                else EndDrag();
+            }
             if (Input.GetMouseButtonDown(0))
             {
                 if (selectionRay.TryFind(ray, 4f, ~0, out var hit, out var target))
                 {
-                    target?.Select();
+                    if (target is IXRDragSelectable draggable)
+                    {
+                        if (draggable.BeginDrag(ray)) dragTarget = draggable;
+                    }
+                    else target?.Select();
                     var item = target == null ? hit.collider.GetComponentInParent<Grabbable>() : null;
                     if (item)
                     {
@@ -82,7 +93,7 @@ namespace TipsyXR.Interaction
             var rotation = RightHand.HeldObject
                 ? Quaternion.AngleAxis(tilt, View.transform.right) * objectRotation
                 : Quaternion.LookRotation(ray.direction, Vector3.up);
-            RightHand.SetSimulationPose(ray.GetPoint(distance), rotation, grip, Input.GetKey(KeyCode.Space));
+            RightHand.SetSimulationPose(ray.GetPoint(distance), rotation, mouseDown && dragTarget == null, Input.GetKey(KeyCode.Space));
             if (LeftHand)
                 LeftHand.SetSimulationPose(View.transform.TransformPoint(new Vector3(-.25f, -.25f, .45f)),
                     View.transform.rotation, false, false);
@@ -91,8 +102,17 @@ namespace TipsyXR.Interaction
 
         void OnDisable()
         {
+            EndDrag();
             if (LeftHand) LeftHand.StopSimulation();
             if (RightHand) RightHand.StopSimulation();
+        }
+
+        void OnApplicationFocus(bool focused) { if (!focused) EndDrag(); }
+
+        void EndDrag()
+        {
+            dragTarget?.EndDrag();
+            dragTarget = null;
         }
     }
 }

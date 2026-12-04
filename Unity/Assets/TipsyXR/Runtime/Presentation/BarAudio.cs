@@ -35,12 +35,12 @@ namespace TipsyXR.Presentation
         readonly AudioSource[] voices = new AudioSource[6];
         readonly float[] voiceGains = new float[6];
         readonly Dictionary<PourBottle, AudioSource> pourSources = new();
+        readonly HashSet<Grabbable> glassSounds = new();
         AudioSource music, rattle;
         AudioClip wantedMusic;
         float fade, trackGain, wantedTrackGain, musicVolume, effectsVolume;
         int nextVoice, observedCash;
         bool suspended, resumeMusic;
-        Grabbable glass;
         OrderManager orders;
         Transform servePoint;
         CuttingStation cutting;
@@ -52,8 +52,8 @@ namespace TipsyXR.Presentation
             get => musicVolume;
             set
             {
-                musicVolume = Mathf.Clamp01(value);
-                SaveVolume(MusicKey, musicVolume);
+                PreviewMusicVolume(value);
+                SaveMusicVolume();
             }
         }
 
@@ -62,11 +62,22 @@ namespace TipsyXR.Presentation
             get => effectsVolume;
             set
             {
-                effectsVolume = Mathf.Clamp01(value);
-                if (effectsVolume == 0f) StopTransientAudio();
-                SaveVolume(EffectsKey, effectsVolume);
+                PreviewEffectsVolume(value);
+                SaveEffectsVolume();
             }
         }
+
+        public void PreviewMusicVolume(float value) => musicVolume = Mathf.Clamp01(value);
+
+        public void PreviewEffectsVolume(float value)
+        {
+            effectsVolume = Mathf.Clamp01(value);
+            if (effectsVolume == 0f) StopTransientAudio();
+        }
+
+        public void SaveMusicVolume() => SaveVolume(MusicKey, musicVolume);
+
+        public void SaveEffectsVolume() => SaveVolume(EffectsKey, effectsVolume);
 
         void Awake()
         {
@@ -103,9 +114,7 @@ namespace TipsyXR.Presentation
 
         public void WatchGlass(Grabbable vessel)
         {
-            if (glass) glass.Acquired -= PlayGlassPickup;
-            glass = vessel;
-            if (glass) glass.Acquired += PlayGlassPickup;
+            if (vessel && glassSounds.Add(vessel)) vessel.Acquired += PlayGlassPickup;
         }
 
         public void WatchOrders(OrderManager orderManager, Transform emitter)
@@ -290,7 +299,8 @@ namespace TipsyXR.Presentation
 
         void OnDestroy()
         {
-            if (glass) glass.Acquired -= PlayGlassPickup;
+            foreach (var glass in glassSounds)
+                if (glass) glass.Acquired -= PlayGlassPickup;
             if (orders) orders.OrderServed -= PlayPayout;
             if (cutting) cutting.BladeStroke -= PlayCut;
             if (shaking) shaking.Pumped -= PlayRattle;

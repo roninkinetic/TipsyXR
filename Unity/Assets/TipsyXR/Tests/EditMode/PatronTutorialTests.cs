@@ -1,4 +1,6 @@
+using System.Collections.Generic;
 using NUnit.Framework;
+using TipsyXR.Domain;
 using TipsyXR.Gameplay;
 using TipsyXR.Interaction;
 using UnityEngine;
@@ -46,8 +48,10 @@ namespace TipsyXR.Tests
         {
             Assert.That(lesson.Stage, Is.EqualTo(PatronStage.Greeting));
             Assert.That(orders.IsGinTutorial, Is.True);
+            Assert.That(lesson.Body, Does.Contain("index finger"));
             lesson.Continue();
             Assert.That(lesson.Stage, Is.EqualTo(PatronStage.FindGin));
+            Assert.That(lesson.Body, Does.Contain("middle finger"));
 
             var hand = Child("Hand").AddComponent<XRHand>();
             Assert.That(hand.TryGrab(gin.GetComponent<Grabbable>()), Is.True);
@@ -58,6 +62,7 @@ namespace TipsyXR.Tests
             Assert.That(glass.ReceivePour("gin", 225f, rim + Vector3.up * .2f, rim), Is.EqualTo(225f));
             lesson.Synchronize();
             Assert.That(lesson.Stage, Is.EqualTo(PatronStage.ServeGin));
+            Assert.That(lesson.Body, Does.Contain("pinch over SERVE"));
             Assert.That(PlayerPrefs.HasKey(SeenKey), Is.False, "Pouring alone does not finish the lesson.");
 
             Assert.That(orders.Submit(glass), Is.True);
@@ -67,6 +72,19 @@ namespace TipsyXR.Tests
             lesson.Continue();
             Assert.That(lesson.Visible, Is.False);
             Assert.That(orders.CurrentRecipe.Id, Is.EqualTo("gum"));
+        }
+
+        [Test]
+        public void DesktopLessonTeachesMouseGrabAndKeyboardPour()
+        {
+            lesson.Configure(orders, glass, gin, controllerMode: false);
+            lesson.Continue();
+            Assert.That(lesson.Body, Does.Contain("Click and hold"));
+
+            var hand = Child("Desktop hand").AddComponent<XRHand>();
+            Assert.That(hand.TryGrab(gin.GetComponent<Grabbable>()), Is.True);
+            lesson.Synchronize();
+            Assert.That(lesson.Body, Does.Contain("Hold T to pour"));
         }
 
         [Test]
@@ -219,6 +237,66 @@ namespace TipsyXR.Tests
             Assert.That(orders.CurrentRecipe.Id, Is.EqualTo("charlie_charlie"));
             orders.NextOrder("vampire");
             Assert.That(orders.CurrentRecipe.Id, Is.EqualTo("martini"));
+        }
+
+        [Test]
+        public void DifficultyDefersPreviouslyQueuedSpeciesRecipesUntilTheyAreEligible()
+        {
+            lesson.Skip();
+            orders.SetRecipe("exorcist");
+            orders.NextOrder("human");
+            Assert.That(orders.CurrentRecipe.Id, Is.EqualTo("ginger"));
+
+            Assert.That(orders.SetDifficulty(RecipeDifficulty.Easy), Is.True);
+            orders.NextOrder("vampire");
+            Assert.That(orders.CurrentRecipe.Id, Is.EqualTo("the_old_man"));
+            orders.SetDifficulty(RecipeDifficulty.Medium);
+            orders.NextOrder("vampire");
+            Assert.That(orders.CurrentRecipe.Id, Is.EqualTo("benny_drown"));
+            orders.NextOrder("vampire");
+            Assert.That(orders.CurrentRecipe.Id, Is.EqualTo("martini"));
+
+            orders.SetDifficulty(RecipeDifficulty.Hard);
+            orders.NextOrder("vampire");
+            Assert.That(orders.CurrentRecipe.Id, Is.EqualTo("charlie_charlie"));
+        }
+
+        [Test]
+        public void EasyRotationKeepsFishOilAsARewardAndResumesAfterIt()
+        {
+            orders.SetDifficulty(RecipeDifficulty.Easy);
+            lesson.Skip();
+            var regularIds = new HashSet<string>();
+            for (int index = 0; index < 8; index++)
+            {
+                Assert.That(regularIds.Add(orders.CurrentRecipe.Id), Is.True);
+                Assert.That(orders.CurrentRecipe.MinimumDifficulty, Is.EqualTo(RecipeDifficulty.Easy));
+                if (index < 7) orders.NextOrder("human");
+            }
+            Assert.That(regularIds, Does.Not.Contain(RecipeCatalog.FishingRewardId));
+            Assert.That(orders.SetRecipe(RecipeCatalog.FishingRewardId), Is.True);
+            Assert.That(orders.CurrentRecipe.Id, Is.EqualTo(RecipeCatalog.FishingRewardId));
+            orders.NextOrder("human");
+            Assert.That(orders.CurrentRecipe.Id, Is.EqualTo("gum"));
+        }
+
+        [Test]
+        public void ChangedDifficultyKeepsTheCurrentTicketThroughSaveAndAppliesToTheNextOne()
+        {
+            lesson.Skip();
+            Assert.That(orders.SetRecipe("bingo"), Is.True);
+            Assert.That(orders.SetDifficulty(RecipeDifficulty.Easy), Is.True);
+            Assert.That(orders.CurrentRecipe.Id, Is.EqualTo("bingo"));
+            var snapshot = JsonUtility.FromJson<OrderManager.Snapshot>(JsonUtility.ToJson(orders.CaptureSnapshot()));
+            var restored = Child("Restored order").AddComponent<OrderManager>();
+
+            Assert.That(restored.TryRestoreSnapshot(snapshot), Is.True);
+            Assert.That(restored.Difficulty, Is.EqualTo(RecipeDifficulty.Easy));
+            Assert.That(restored.CurrentRecipe.Id, Is.EqualTo("bingo"));
+            restored.NextOrder("human");
+            Assert.That(restored.CurrentRecipe.Id, Is.EqualTo("gum"));
+            Assert.That(restored.TryRestoreSnapshot(new OrderManager.Snapshot { recipeId = "bingo" }), Is.True);
+            Assert.That(restored.Difficulty, Is.EqualTo(RecipeDifficulty.Easy));
         }
 
         [Test]

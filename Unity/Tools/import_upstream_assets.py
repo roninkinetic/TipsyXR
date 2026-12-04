@@ -84,6 +84,57 @@ def copy_assets(copies, directory):
         shutil.copyfile(ROOT / source, target)
 
 
+def trim_replaced_faucet(obj):
+    """Remove the raised tap from the imported basin behind the XR bottle rack."""
+    lines = obj.splitlines(keepends=True)
+    vertex_heights = [0.0]  # OBJ faces use one-based vertex indices.
+    cabinet_faces = {}
+    in_cabinet = False
+    for index, line in enumerate(lines):
+        if line.startswith("v "):
+            vertex_heights.append(float(line.split()[2]))
+        elif line.startswith("o "):
+            in_cabinet = line[2:].strip() == "kitchencabinet2_m_kitchencounters_0.001"
+        elif in_cabinet and line.startswith("f "):
+            cabinet_faces[index] = tuple(int(vertex.split("/")[0]) for vertex in line.split()[1:])
+
+    # Only the faucet arch reaches above 1.55 m in this mesh. Grow that
+    # connected component without touching the neighbouring basin or handles.
+    faucet = {vertex for face in cabinet_faces.values() for vertex in face if vertex_heights[vertex] > 1.55}
+    while faucet:
+        connected = {vertex for face in cabinet_faces.values() if not faucet.isdisjoint(face) for vertex in face}
+        if connected == faucet:
+            break
+        faucet = connected
+    removed = {index for index, face in cabinet_faces.items() if not faucet.isdisjoint(face)}
+    return "".join(line for index, line in enumerate(lines) if index not in removed)
+
+
+def fit_service_slab(obj):
+    """Tuck the original service slab beneath the playable Unity worktop."""
+    lines = obj.splitlines(keepends=True)
+    in_slab = False
+    slab = {}
+    for index, line in enumerate(lines):
+        if line.startswith("o "):
+            in_slab = line[2:].strip() == "Cube.080"
+        elif in_slab and line.startswith("v "):
+            _, x, y, z = line.split()
+            slab[index] = (x, float(y), float(z))
+    if not slab:
+        return obj
+
+    # At the shipped room scale these endpoints put its top at 0.85 m
+    # and its depth at 0.434–1.154 m, under the playable surface and lip.
+    lower_by = max(0.0, max(y for _, y, _ in slab.values()) - 1.0625)
+    move_back_by = max(0.0, max(z for _, _, z in slab.values()) - 0.925)
+    if lower_by <= 0.0001 and move_back_by <= 0.0001:
+        return obj
+    for index, (x, y, z) in slab.items():
+        lines[index] = f"v {x} {y - lower_by:.8f} {z - move_back_by:.8f}\n"
+    return "".join(lines)
+
+
 def convert_room(source):
     import trimesh
 
@@ -94,7 +145,7 @@ def convert_room(source):
         scene, include_normals=True, include_texture=True, return_texture=True,
         mtl_name="bar.mtl", header="Converted from MHBoodram/GameDev Assets/3D/bar.glb"
     )
-    (OUT / "bar.obj").write_text(obj, encoding="utf-8", newline="\n")
+    (OUT / "bar.obj").write_text(fit_service_slab(trim_replaced_faucet(obj)), encoding="utf-8", newline="\n")
     for name, data in textures.items():
         target = OUT / name
         if target.parent != OUT:

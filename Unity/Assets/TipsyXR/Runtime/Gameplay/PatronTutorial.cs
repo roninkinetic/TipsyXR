@@ -25,7 +25,7 @@ namespace TipsyXR.Gameplay
         Grabbable gin;
         OrderManager.Ticket? previousOrder;
         DrinkMix previousDrink;
-        bool useControllers;
+        bool useHands;
         bool retryRequiresReset;
         string retryHint;
         int displayedFill = -1;
@@ -45,7 +45,7 @@ namespace TipsyXR.Gameplay
             glass = vessel ? vessel : throw new ArgumentNullException(nameof(vessel));
             if (!ginBottle) throw new ArgumentNullException(nameof(ginBottle));
             gin = ginBottle.GetComponent<Grabbable>();
-            useControllers = controllerMode;
+            useHands = controllerMode;
             orders.OrderServed += OnOrderServed;
 
             bool resumeUnfinishedTutorial = orders.HasRestoredSnapshot && orders.IsGinTutorial && !orders.CurrentOrderComplete;
@@ -92,6 +92,13 @@ namespace TipsyXR.Gameplay
 
         void Update() => Synchronize();
 
+        public void UseGlass(DrinkVessel vessel)
+        {
+            glass = vessel;
+            displayedFill = -1;
+            Synchronize();
+        }
+
         public void Synchronize()
         {
             if (!Visible || Stage == PatronStage.Complete || !orders || !glass || glass.Mix == null) return;
@@ -122,7 +129,10 @@ namespace TipsyXR.Gameplay
             if (ginAmount / mix.CapacityMl >= targetFill - .02f)
             {
                 retryHint = null;
-                SetCard(PatronStage.ServeGin, "3 / SERVE SHARK", "Bring the bottle upright. Set the\nglass on SERVE and let go.");
+                string guidance = useHands
+                    ? "Set the bottle down. Middle-pinch\nthe glass. Turn back to Shark.\nOpen the pinch over SERVE."
+                    : "Bring the bottle upright. Turn back\nto Shark and release over SERVE.";
+                SetCard(PatronStage.ServeGin, "3 / SERVE SHARK", guidance);
                 return;
             }
 
@@ -131,7 +141,7 @@ namespace TipsyXR.Gameplay
                 int fill = Mathf.FloorToInt(mix.FillRatio * 20f) * 5;
                 if (Stage == PatronStage.PourGin && fill == displayedFill) return;
                 displayedFill = fill;
-                string input = useControllers ? "Tilt the gin over the upright glass." : "Drag gin over the glass. Hold T to pour.";
+                string input = useHands ? "Set a shelf glass on the counter.\nTilt gin above its opening." : "Set a shelf glass down.\nHold T to pour gin into it.";
                 SetCard(PatronStage.PourGin, "2 / POUR GIN", WithRetry($"{input}\nFill {fill}%   Aim for {targetFill * 100f:0}%."));
                 return;
             }
@@ -145,13 +155,20 @@ namespace TipsyXR.Gameplay
             retryRequiresReset = false;
             retryHint = null;
             displayedFill = -1;
-            SetCard(PatronStage.Greeting, "SHARK / FIRST ORDER", "Hey! I'd like a straight gin.\nThe ticket by my seat has the recipe.", "TAKE ORDER");
+            string guidance = useHands
+                ? "I'd like a straight gin.\nPoint at TAKE ORDER. Touch your\nindex finger to your thumb."
+                : "Hey! I'd like a straight gin.\nThe ticket by my seat has the recipe.";
+            SetCard(PatronStage.Greeting, "SHARK / FIRST ORDER", guidance, "TAKE ORDER");
         }
 
         void ShowFindGin()
         {
-            string cue = useControllers ? "Grip the green GIN bottle." : "Click and hold the green GIN bottle.";
-            SetCard(PatronStage.FindGin, "1 / PICK UP GIN", WithRetry(cue + "\nYou can leave the glass on the bar."));
+            string cue = useHands
+                ? "GIN is on the rear shelf. Point at it\nand touch your middle finger\nto your thumb."
+                : "GIN is on the rear shelf.\nClick and hold the green bottle.";
+            if (retryHint == null)
+                cue += useHands ? "\nKeep pinching to hold it." : "\nYou can leave the glass on the bar.";
+            SetCard(PatronStage.FindGin, "1 / PICK UP GIN", WithRetry(cue));
         }
 
         string WithRetry(string instructions) => retryHint == null ? instructions : retryHint + "\n" + instructions;

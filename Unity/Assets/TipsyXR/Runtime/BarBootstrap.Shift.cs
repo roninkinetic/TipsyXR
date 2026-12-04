@@ -119,12 +119,18 @@ namespace TipsyXR
                 PaceChangeReason.LongServices => "More prep time for the next patron.",
                 _ => $"Next pace: {pacing.Level} after retries."
             };
+            if (ApplyMenuDifficulty())
+            {
+                string timing = reason == PaceChangeReason.FastServices ? "Quick service" : "More time";
+                paceNotice = $"{timing}. Next menu: {DifficultyLabel(Orders.Difficulty)} ({RecipeCatalog.ForDifficulty(Orders.Difficulty).Count}).";
+            }
             paceNoticeUntil = Time.unscaledTime + 11f;
         }
 
         void Update()
         {
             if (!shiftReady) return;
+            RefillGlassShelf();
             UpdateServiceFeedback();
             if (Application.isFocused && ActivityInputReady()) TickPacing(Mathf.Min(Time.unscaledDeltaTime, .25f));
             if (Time.unscaledTime >= nextPaceRedraw) DrawPacing();
@@ -150,13 +156,13 @@ namespace TipsyXR
             prepElapsed += activeTime;
         }
 
-        bool PacingPanelOpen() => guide.activeSelf || recipeCard.activeSelf || activityMenu.activeSelf || finishDrawer.activeSelf
-            || audioCard.activeSelf || (activityCard.activeSelf && !activityRunning);
+        bool PacingPanelOpen() => GameMenuIsOpen || guide.activeSelf || recipeCard.activeSelf || activityMenu.activeSelf || finishDrawer.activeSelf
+            || audioCard.activeSelf || menuCard.activeSelf || (activityCard.activeSelf && !activityRunning);
 
         bool IsPreparingDrink() => IsDrinkTool(LeftHand.HeldObject) || IsDrinkTool(RightHand.HeldObject)
             || (activityRunning && selectedActivity == Activity.Blood && Orders.CurrentRecipe.Ingredients.ContainsKey("blood"));
 
-        bool IsDrinkTool(Grabbable item) => item && (item == Glass.Grab || item == knife || item == iceShaver
+        bool IsDrinkTool(Grabbable item) => item && (item.TryGetComponent<DrinkVessel>(out _) || item == knife || item == iceShaver
             || item == shaker || item.TryGetComponent<PourBottle>(out _));
 
         void AdvancePatron()
@@ -169,13 +175,14 @@ namespace TipsyXR
                 Glass.ClearDrink();
                 Glass.Grab.ResetHome();
             }
+            ApplyMenuDifficulty();
 
             if (fishOrderWaiting)
             {
                 fishOrderWaiting = false;
                 var fish = PatronCatalog.Fish;
                 nextServicePatron = fish[fishPatronIndex++ % fish.Count];
-                Orders.SetRecipe("fish_oil");
+                Orders.SetRecipe(RecipeCatalog.FishingRewardId);
                 FinishMessage(currentServicePatron.DisplayName + " ordered Fish Oil.");
                 return;
             }

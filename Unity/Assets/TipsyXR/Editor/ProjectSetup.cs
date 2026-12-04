@@ -12,8 +12,10 @@ using UnityEditor.XR.OpenXR.Features;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
+using UnityEngine.XR.Hands.OpenXR;
 using UnityEngine.XR.Management;
 using UnityEngine.XR.OpenXR;
+using UnityEngine.XR.OpenXR.Features.CompositionLayers;
 using UnityEngine.XR.OpenXR.Features.Interactions;
 using UnityEngine.XR.OpenXR.Features.Meta;
 using UnityEngine.XR.OpenXR.Features.MetaQuestSupport;
@@ -124,14 +126,16 @@ namespace TipsyXR.Editor
             var settings = OpenXRSettings.GetSettingsForBuildTargetGroup(group);
             if (!settings) throw new InvalidOperationException("OpenXR settings were not created for " + group);
             foreach (var feature in settings.GetFeatures()) feature.enabled = false;
-            Enable<OculusTouchControllerProfile>(settings);
+            Enable<HandTracking>(settings);
+            Enable<MetaHandTrackingAim>(settings);
+            Enable<HandInteractionProfile>(settings);
+            Enable<OpenXRCompositionLayersFeature>(settings);
             Enable<ARSessionFeature>(settings);
             Enable<ARCameraFeature>(settings);
             settings.GetFeature<ARCameraFeature>().cameraImageSupportEnabled = false;
             if (group == BuildTargetGroup.Android)
             {
                 Enable<MetaQuestFeature>(settings);
-                Enable<MetaQuestTouchPlusControllerProfile>(settings);
             }
             settings.renderMode = OpenXRSettings.RenderMode.SinglePassInstanced;
             settings.depthSubmissionMode = OpenXRSettings.DepthSubmissionMode.None;
@@ -212,6 +216,7 @@ namespace TipsyXR.Editor
         {
             if (!File.Exists(ScenePath) || !GraphicsSettings.defaultRenderPipeline)
                 throw new BuildFailedException("Run TipsyXR > Configure Quest project before building.");
+            TrackedHandSampleAssets.EnsureImported();
             EnsureShaders();
             AssetDatabase.SaveAssets();
             AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);

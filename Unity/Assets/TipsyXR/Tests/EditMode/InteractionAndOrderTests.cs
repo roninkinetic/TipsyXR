@@ -44,6 +44,38 @@ namespace TipsyXR.Tests
         }
 
         [Test]
+        public void FingerPinchRequiresClosingAndStaysEngagedThroughSmallTrackingJitter()
+        {
+            var input = typeof(XRHand).Assembly.GetType("TipsyXR.Interaction.TrackedHandInput", true);
+            var pinch = input.GetMethod("IsPinching", BindingFlags.Static | BindingFlags.NonPublic);
+            bool Check(float metres, bool held) => (bool)pinch.Invoke(null,
+                new object[] { Vector3.zero, Vector3.right * metres, held });
+
+            Assert.That(Check(.020f, false), Is.True);
+            Assert.That(Check(.032f, false), Is.False);
+            Assert.That(Check(.032f, true), Is.True);
+            Assert.That(Check(.045f, true), Is.False);
+        }
+
+        [Test]
+        public void MirroredPalmsProvideTheSameGripOrientationForBothHands()
+        {
+            var input = typeof(XRHand).Assembly.GetType("TipsyXR.Interaction.TrackedHandInput", true);
+            var rotation = input.GetMethod("TryPalmRotation", BindingFlags.Static | BindingFlags.NonPublic);
+            Quaternion Check(bool left)
+            {
+                float side = left ? 1f : -1f;
+                object[] args = { left, Vector3.zero, new Vector3(side * .02f, 0f, .08f),
+                    new Vector3(0f, 0f, .085f), new Vector3(-side * .03f, 0f, .075f), Quaternion.identity };
+                Assert.That(rotation.Invoke(null, args), Is.EqualTo(true));
+                return (Quaternion)args[5];
+            }
+
+            Assert.That(Quaternion.Angle(Check(false), Quaternion.identity), Is.LessThan(.01f));
+            Assert.That(Quaternion.Angle(Check(true), Quaternion.identity), Is.LessThan(.01f));
+        }
+
+        [Test]
         public void HandsHaveIndependentOwnershipAndCannotStealHeldObjects()
         {
             var left = Create("Left hand").AddComponent<XRHand>();

@@ -1,10 +1,14 @@
 using System;
 using System.Collections;
+using Unity.XR.CompositionLayers;
+using Unity.XR.CompositionLayers.Services;
 using UnityEngine;
 using UnityEngine.XR;
 using UnityEngine.XR.ARFoundation;
 using UnityEngine.XR.ARSubsystems;
 using UnityEngine.XR.OpenXR;
+using UnityEngine.XR.OpenXR.CompositionLayers;
+using UnityEngine.XR.OpenXR.Features.CompositionLayers;
 using UnityEngine.XR.OpenXR.Features.Meta;
 
 namespace TipsyXR.XR
@@ -34,6 +38,7 @@ namespace TipsyXR.XR
         private XRHeadPose headPose;
         private ARCameraManager cameraManager;
         private ARSession arSession;
+        private CompositionLayer passthroughLayer;
         private GameObject immersiveWorld;
         private Transform sharedBarRoot;
         private Color immersiveBackground;
@@ -41,7 +46,7 @@ namespace TipsyXR.XR
         private Coroutine pendingPassthrough;
         private bool configured;
         private bool paused, restorePassthrough;
-        private bool restoredHeight;
+        private bool restoredHeight, barPlaced;
         private float lastPassthroughReadyTime;
         private float floorY;
         private float heightOffset;
@@ -91,6 +96,7 @@ namespace TipsyXR.XR
             floorY = sharedBarRoot.position.y;
             heightOffset = 0f;
             restoredHeight = false;
+            barPlaced = false;
             lastLevelHeading = Vector3.zero;
             RestoreHeadsetHeight();
             restorePassthrough = false;
@@ -141,6 +147,13 @@ namespace TipsyXR.XR
             }
 
             var settings = OpenXRSettings.Instance;
+            var compositionFeature = settings != null ? settings.GetFeature<OpenXRCompositionLayersFeature>() : null;
+            if (compositionFeature == null || !compositionFeature.enabled)
+            {
+                Fallback("OpenXR Composition Layers Support is required for Mixed Reality. Immersive VR remains active.");
+                return;
+            }
+
             var feature = settings != null ? settings.GetFeature<ARCameraFeature>() : null;
             var sessionFeature = settings != null ? settings.GetFeature<ARSessionFeature>() : null;
             if (feature == null || !feature.enabled || sessionFeature == null || !sessionFeature.enabled)
@@ -178,9 +191,18 @@ namespace TipsyXR.XR
                 Fallback("The passthrough camera is unavailable. Immersive VR remains active.");
                 yield break;
             }
+            float deadline = Time.realtimeSinceStartup + PassthroughStartupTimeout;
+            while (!PassthroughProviderReady() && Time.realtimeSinceStartup < deadline) yield return null;
+            if (!PassthroughProviderReady())
+            {
+                pendingPassthrough = null;
+                Fallback("OpenXR did not start the passthrough compositor. Immersive VR restored.");
+                yield break;
+            }
             arSession.enabled = true;
             cameraManager.enabled = true;
-            float deadline = Time.realtimeSinceStartup + PassthroughStartupTimeout;
+            // Give the provider an update to register the layer before clearing alpha.
+            yield return null;
             while (Time.realtimeSinceStartup < deadline)
             {
                 if (PassthroughReady())
@@ -204,6 +226,7 @@ namespace TipsyXR.XR
 
         private void ApplyImmersive()
         {
+            passthroughLayer = null;
             if (cameraManager != null) cameraManager.enabled = false;
             if (arSession != null) arSession.enabled = false;
             if (headCamera != null)
@@ -230,7 +253,27 @@ namespace TipsyXR.XR
             arSession != null && arSession.isActiveAndEnabled &&
             arSession.subsystem is { running: true, trackingState: TrackingState.Tracking } &&
             cameraManager != null && cameraManager.isActiveAndEnabled &&
-            cameraManager.subsystem is MetaOpenXRCameraSubsystem { running: true };
+            cameraManager.subsystem is MetaOpenXRCameraSubsystem { running: true } &&
+            PassthroughProviderReady() && HasPassthroughLayer();
+
+        private static bool PassthroughProviderReady() =>
+            OpenXRLayerProvider.isStarted &&
+            CompositionLayerManager.Instance?.LayerProvider is OpenXRLayerProvider &&
+            CompositionLayerManager.PassthroughLayerType == typeof(PassthroughLayerData);
+
+        private bool HasPassthroughLayer()
+        {
+            if (passthroughLayer && passthroughLayer.isActiveAndEnabled) return true;
+            var layers = CompositionLayerManager.Instance?.CompositionLayers;
+            if (layers == null) return false;
+            foreach (var layer in layers)
+            {
+                if (!layer || !layer.isActiveAndEnabled || layer.LayerData is not PassthroughLayerData) continue;
+                passthroughLayer = layer;
+                return true;
+            }
+            return false;
+        }
 
         private void Update()
         {
@@ -264,6 +307,13 @@ namespace TipsyXR.XR
             }
         }
 
+        public bool TryPlaceBarAtStartup()
+        {
+            if (!configured || barPlaced || !headPose || !headPose.IsTracked) return false;
+            PlaceBarInFrontOfHead();
+            return true;
+        }
+
         /// <summary>Moves content only. The tracked headset pose and XR origin are never recentered.</summary>
         public void RecenterBar()
         {
@@ -273,6 +323,13 @@ namespace TipsyXR.XR
                 Report("Wait for headset tracking, then place the bar.");
                 return;
             }
+            PlaceBarInFrontOfHead();
+            Report("Bar placed in front of you. Height controls adjust your reach.");
+        }
+
+        private void PlaceBarInFrontOfHead()
+        {
+            RestoreHeadsetHeight();
             RememberLevelHeading();
             Vector3 forward = lastLevelHeading;
             if (forward.sqrMagnitude < 0.001f)
@@ -282,7 +339,7 @@ namespace TipsyXR.XR
             Vector3 position = headCamera.transform.position + forward * Mathf.Max(0f, PlacementDistance);
             position.y = floorY + heightOffset;
             sharedBarRoot.SetPositionAndRotation(position, Quaternion.LookRotation(forward, Vector3.up));
-            Report("Bar placed in front of you. Height controls adjust your reach.");
+            barPlaced = true;
         }
 
         public void AdjustBarHeight(float deltaMetres)
@@ -307,7 +364,7 @@ namespace TipsyXR.XR
 
         private void RestoreHeadsetHeight()
         {
-            if (restoredHeight || !headPose || !headPose.UsesHeadset) return;
+            if (restoredHeight || !headPose || (!headPose.IsTracked && !headPose.UsesHeadset)) return;
             restoredHeight = true;
             float remembered = PlayerPrefs.GetFloat(HeightKey);
             if (!float.IsNaN(remembered) && !float.IsInfinity(remembered)) SetBarHeight(remembered);

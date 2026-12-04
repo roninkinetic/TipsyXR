@@ -36,6 +36,27 @@ namespace TipsyXR.Tests
         }
 
         [Test]
+        public void DifficultyPoolsAreNestedAndCountOnlyOriginalRecipes()
+        {
+            var easy = RecipeCatalog.ForDifficulty(RecipeDifficulty.Easy);
+            var medium = RecipeCatalog.ForDifficulty(RecipeDifficulty.Medium);
+            var hard = RecipeCatalog.ForDifficulty(RecipeDifficulty.Hard);
+            var fishOil = RecipeCatalog.Get(RecipeCatalog.FishingRewardId);
+
+            Assert.That(easy, Has.Count.EqualTo(9));
+            Assert.That(medium, Has.Count.EqualTo(18));
+            Assert.That(hard, Is.SameAs(RecipeCatalog.All));
+            Assert.That(hard, Has.Count.EqualTo(26));
+            Assert.That(easy, Is.SubsetOf(medium));
+            Assert.That(medium, Is.SubsetOf(hard));
+            Assert.That(easy, Does.Contain(fishOil));
+            Assert.That(easy.All(recipe => recipe.Ingredients.Count <= 2 && !recipe.Ingredients.ContainsKey("blood")), Is.True);
+            Assert.That(medium, Does.Contain(RecipeCatalog.Get("rook")));
+            Assert.That(medium, Does.Contain(RecipeCatalog.Get("benny_drown")));
+            Assert.That(medium, Has.None.EqualTo(RecipeCatalog.Get("the_king_slime")));
+        }
+
+        [Test]
         public void ProportionsUseUpstreamToleranceAndExcessFormula()
         {
             var order = RecipeCatalog.Get("golden_shot");

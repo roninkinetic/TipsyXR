@@ -3,7 +3,7 @@
 Validated on December 4, 2026 with Unity **6000.5.10f1**.
 
 - Unity script compilation passed.
-- The EditMode suite passed **84 tests** with zero failures or skips. Coverage includes drink rules, checkpoint validation, replay and receipt handling, species-specific order routing, adaptive pacing, intentional drops, controller tracking and placement, XR fallback, and the minigames.
+- The EditMode suite passed **102 tests** with zero failures or skips. Coverage includes recipe pools and checkpoints, drink rules, adaptive pacing, hand pinches, wrist-tap rearming, startup placement, XR fallback, sink disposal, audio sliders, held prop rendering, and the minigames.
 - The original guided-order review verified tracked pouring and release-to-serve. The polish review verified Shark's source sprite, tutorial gin, and payout. It also seated all ten regulars and routed fishing rewards to Angle and Fishman.
 - The polish review verified playback of all three original tracks and the menu, settings, pour, pickup, and payout clips in Unity. The pour loop stopped on release.
 - Three fast, accurate orders changed Steady to Busy and brought the next patron in five seconds. Two incorrect serves returned the pace to Steady without replacing the active ticket or shortening its target. Two long preparations then changed Steady to Relaxed and scheduled the next patron in 13 seconds. The timer paused while the Audio card was open.
@@ -11,16 +11,37 @@ Validated on December 4, 2026 with Unity **6000.5.10f1**.
 - The updated minigames passed a complete tracked shake, both guided lemon cuts, an ice shave, five reels with the rod held, and an early exit that kept blood already added to the bottle.
 - The shift review recreated the Unity bar from its checkpoint and confirmed the same patron, live ticket, partial drink, bottle stock, service pace, and queued fish patron. Shark practice kept the real checkpoint intact. It also verified a deliberate serve, a saved payout, and the recovery release leaving the order open.
 - The recipe book opened to the current ticket, showed both cherries in Cherry Bomb, and displayed all seven ingredients of The King Slime. Render captures show the original ice and garnish art and the spectral glass effect.
+- The menu Play Mode review moved Adaptive from 18 to 26 recipes after three quick serves, then to 9 after repeated corrections. Selecting fixed tiers showed 9, 18, and 26 recipes. A Hard ticket stayed open after switching to Easy, and its recipe remained available while browsing the nine Easy recipes. The subsequent order used Easy. Desktop passthrough fallback preserved the partial drink and ticket.
+- The layout Play Mode review verified shelf support for all eight bottles and working colliders on both counters. It opened the rear prep tools and carried a 225 mL drink from the rear worktop to the front coaster, where it recorded one serve and one $15 payout.
+- The final Play Mode review removed a glass from the shelf and found exactly one clean replacement. It filled two glasses independently, saved them separately, emptied one with an intentional sink drop and served the other. A simulated index pinch dragged the Music slider through the world-space menu, updated the level while held, and saved it on release while Effects kept its original level.
+- The game menu opened in the center of the view from both counters and held its position as the camera moved. Simulated fingertips selected buttons after approaching the card and required a fresh approach before selecting again. Pinch still controlled the volume sliders. Audio and difficulty opened at the same location and returned to their counter positions when closed. The prep clock paused while the game menu was open and resumed on close.
+- The Unity export lowers the original front slab by 5 cm and sets its near edge behind the playable counter’s front lip. The rear imported slab already sits 10 cm below its worktop. The export trims the duplicate faucet that crossed the bottle art, and the right shelf spaces the original sprites by their visible widths. Held bottle art writes depth at opaque pixels, and each glass sorts with its ice and garnishes.
+- The tracked-hand importer loaded both Meta Quest sample meshes with 26 joint references per hand. The generated white material stores alpha 0.20, and the Android build compiled its transparent shader for Vulkan.
 - The scene review simulated application interruptions during shaking, cutting, ice shaving, fishing, and blood collection. Each activity suspended its timers or scoring until input returned.
 - Play mode covered all five minigames through the bar controls. It completed both lemon cuts and the ice shave, caught a fish with five timed reels, refilled 210 mL of blood with ten timed hits, and blended a drink with the tracked shaker.
 - The tracked-tool review repeated fruit cutting and ice shaving with the new 3D knife and shaver. Hovering or flipping the knife registered no cuts. The valid strokes granted both lemon garnishes and an ice ball.
 - In the shaker's XR input path, slow strokes stayed below the green zone, fast strokes overshot, and a steady rhythm filled the gold bar and applied the shaken tag.
 - Play mode renders show the original activity sprites, the bartender's guide, the 3D tools, the vertical shake meter, ingredient bands in mixed drinks, and the uniform fill after shaking.
-- The Android development build produced an 88,563,140-byte `TipsyXR-Quest.apk` and compiled the spectral glass shader for the player.
-- Package inspection verified the application ID `world.rke.tipsyxr`, version `0.1.0` (code `1`), ARM64, minimum API 32, target API 36, the VR launch category, and Quest 3 in the supported device list.
-- APK SHA-256 `3B8F92F4AE76486AC44DC8FDBC1ECAFA4AA9B7B2D11CA52A083A9A1847CF1DDD`.
+- The Android development build produced an 88,898,190-byte `TipsyXR-Quest.apk` and compiled the pixel prop and translucent hand shaders for the player.
+- Package inspection verified the application ID `world.rke.tipsyxr`, version `0.1.0` (code `1`), ARM64, minimum API 32, target API 36, the VR launch category, required hand tracking with the Meta permission, and Quest 3 in the supported device list.
+- APK SHA-256 `6D400CBABA23D4C09C34E3C7E3156C55CEB9B96CB43B5F1F0D06802ED73CC979`.
 - The fork preserves all files inherited from `c2a7cf213cbc944cd9b19c0ea2f0d85ccf3927cc`. The separate original checkout is clean.
 
-On-device immersive rendering, passthrough composition, controller mappings, audio balance, resume and tracking behavior, physical reach, and sustained performance still need a headset test. [See the migration guide for the remaining port scope.](../../TIPSYXR.md)
+The local APK is under `Builds/`. Unity screenshots are in `Builds/Menu-Review/` and `Builds/Layout-Review/`.
 
-The local APK is under `Builds/`. The latest screenshots are in `Builds/Shift-Review/`.
+## Quest 3 results
+
+The final APK cold-launched on a physical Quest 3 with Oculus OpenXR and Vulkan. The wearer opened the wrist menu and used the centered touch controls to switch to Passthrough and back to Immersive VR. The log reported a running Meta camera, a tracking AR session and a transparent composition background in Passthrough. It recorded two visible tracked hand meshes and a hand-tracked pour at the rear counter. In steady five-second windows, Unity reported about 72 fps in both modes. The target build preserves the capsule collider Unity attaches to the sink’s cylinder meshes at runtime. Full-shift responsiveness, the complete set of hands-only minigames and compositor performance need a longer device run.
+
+## Quest device check
+
+With USB debugging authorized and the development APK installed, run this from the fork root. The first command inspects the connected device and its installed package. The second launches a diagnostics session and saves this run's Unity logs under `Unity/Logs/`.
+
+```powershell
+.\Unity\Tools\check_quest.ps1
+.\Unity\Tools\check_quest.ps1 -Launch -CaptureSeconds 60
+```
+
+Use `-Serial` with multiple devices or `-Restart` with `-Launch` to restart an existing TipsyXR process. During capture, tap the left-hand **Menu** badge with the right index finger and use the centered menu to switch modes. Turn around to prep a drink, carry it to the front counter, then pause and resume. The log records OpenXR display status, tracked headset and hands, visible hand meshes, wrist menu state, passthrough provider and session state, the held props, fill, serves, focus, and five-second Unity frame-time samples.
+
+Confirm the room renders in immersive mode and the physical room is visible behind the virtual bar in passthrough. The device log measures application state and Unity frame cadence. Physical reach, visual composition, and compositor performance require headset observation or a Quest performance profiler.

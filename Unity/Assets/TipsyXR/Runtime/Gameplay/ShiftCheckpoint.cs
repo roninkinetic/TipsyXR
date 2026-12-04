@@ -8,12 +8,13 @@ namespace TipsyXR.Gameplay
     public sealed class ShiftCheckpoint
     {
         public const int CurrentVersion = 1;
-        const int MaximumJsonLength = 16384;
+        const int MaximumJsonLength = 65536;
 
         public int Version;
         public OrderManager.Snapshot Order;
         public AdaptivePacing.Snapshot Pace;
         public DrinkState Drink;
+        public DrinkState[] OtherGlasses;
         public Amount[] BottleStock;
         public string PatronId;
         public int RegularPatronIndex, FishPatronIndex;

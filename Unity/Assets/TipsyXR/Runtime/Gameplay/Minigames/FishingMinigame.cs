@@ -12,6 +12,7 @@ namespace TipsyXR.Gameplay.Minigames
         const float TimeLimit = 20f;
         const float SweepDegreesPerSecond = 2.8f * Mathf.Rad2Deg;
         const float Radius = .115f;
+        const string HoldRodHint = "Hold the rod with a middle pinch";
         public const float TargetHalfWidth = 17f;
 
         public bool IsRunning { get; private set; }
@@ -67,7 +68,7 @@ namespace TipsyXR.Gameplay.Minigames
             elapsed = 0f;
             flashUntil = 0f;
             input.Reset();
-            feedback = castStarted ? "Reel in the gold zone" : "Grip the rod to cast";
+            feedback = castStarted ? "Reel in the gold zone" : HoldRodHint;
             if (needle) needle.sharedMaterial = redInk;
             DrawDial();
             UpdateReadout(feedback);
@@ -127,7 +128,7 @@ namespace TipsyXR.Gameplay.Minigames
             {
                 if (!canReel)
                 {
-                    UpdateReadout("Grip the rod to cast");
+                    UpdateReadout(HoldRodHint);
                     return;
                 }
                 castStarted = true;
@@ -144,13 +145,13 @@ namespace TipsyXR.Gameplay.Minigames
             if (!canReel)
             {
                 if (needle) needle.sharedMaterial = redInk;
-                feedback = "Grip the rod to reel";
+                feedback = HoldRodHint;
             }
             else if (elapsed >= flashUntil)
             {
                 bool inWindow = IsInsideWindow(MarkerAngle, TargetAngle);
                 if (needle) needle.sharedMaterial = inWindow ? goldInk : redInk;
-                feedback = inWindow ? "Reel now!" : "Reel in the gold zone";
+                feedback = inWindow ? (requiresRod ? "Index pinch to reel!" : "Reel now!") : "Reel in the gold zone";
             }
             DrawNeedle();
             UpdateReadout(feedback);

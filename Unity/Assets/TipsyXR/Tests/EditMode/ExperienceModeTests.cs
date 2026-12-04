@@ -8,6 +8,7 @@ namespace TipsyXR.Tests
     public sealed class ExperienceModeTests
     {
         private const string PreferenceKey = "TipsyXR.ExperienceMode";
+        private const string HeightKey = "TipsyXR.BarHeightOffset";
         private GameObject fixture;
         private ExperienceModeController modes;
         private Camera camera;
@@ -15,6 +16,8 @@ namespace TipsyXR.Tests
         private GameObject shell;
         private bool hadPreference;
         private int savedPreference;
+        private bool hadHeight;
+        private float savedHeight;
 
         [SetUp]
         public void SetUp()
@@ -22,6 +25,9 @@ namespace TipsyXR.Tests
             hadPreference = PlayerPrefs.HasKey(PreferenceKey);
             savedPreference = PlayerPrefs.GetInt(PreferenceKey);
             PlayerPrefs.DeleteKey(PreferenceKey);
+            hadHeight = PlayerPrefs.HasKey(HeightKey);
+            savedHeight = PlayerPrefs.GetFloat(HeightKey);
+            PlayerPrefs.DeleteKey(HeightKey);
             fixture = new GameObject("Mode test fixture");
             modes = fixture.AddComponent<ExperienceModeController>();
             camera = Child("Head").AddComponent<Camera>();
@@ -38,8 +44,62 @@ namespace TipsyXR.Tests
             Object.DestroyImmediate(fixture);
             if (hadPreference) PlayerPrefs.SetInt(PreferenceKey, savedPreference);
             else PlayerPrefs.DeleteKey(PreferenceKey);
+            if (hadHeight) PlayerPrefs.SetFloat(HeightKey, savedHeight);
+            else PlayerPrefs.DeleteKey(HeightKey);
             PlayerPrefs.Save();
         }
+
+        [Test]
+        public void StartupPlacementUsesTrackedHeadAndRememberedHeightOnce()
+        {
+            PlayerPrefs.SetFloat(HeightKey, -.3f);
+            var headPose = camera.gameObject.AddComponent<XRHeadPose>();
+            bar.position = new Vector3(-4f, .2f, 5f);
+            modes.Configure(camera, null, shell, bar);
+            modes.PlacementDistance = .6f;
+            var authoredPosition = bar.position;
+            int statusUpdates = 0;
+            modes.StatusChanged += _ => statusUpdates++;
+
+            Assert.That(modes.TryPlaceBarAtStartup(), Is.False);
+            Assert.That(bar.position, Is.EqualTo(authoredPosition));
+            SetHeadTracked(headPose);
+            camera.transform.rotation = Quaternion.Euler(12f, 90f, 0f);
+            Vector3 headPosition = camera.transform.position;
+            Quaternion headRotation = camera.transform.rotation;
+
+            Assert.That(modes.TryPlaceBarAtStartup(), Is.True);
+            Assert.That(bar.position.x, Is.EqualTo(headPosition.x + .6f).Within(.0001f));
+            Assert.That(bar.position.y, Is.EqualTo(-.1f).Within(.0001f));
+            Assert.That(bar.position.z, Is.EqualTo(headPosition.z).Within(.0001f));
+            Assert.That(Vector3.Dot(bar.forward, Vector3.right), Is.GreaterThan(.9999f));
+            Assert.That(camera.transform.rotation, Is.EqualTo(headRotation));
+            Assert.That(camera.transform.position, Is.EqualTo(headPosition));
+            Assert.That(statusUpdates, Is.Zero);
+
+            camera.transform.position += Vector3.forward * 2f;
+            var placedPosition = bar.position;
+            Assert.That(modes.TryPlaceBarAtStartup(), Is.False);
+            Assert.That(bar.position, Is.EqualTo(placedPosition));
+        }
+
+        [Test]
+        public void StartupPlacementLeavesManualPlacementInPlace()
+        {
+            var headPose = camera.gameObject.AddComponent<XRHeadPose>();
+            modes.Configure(camera, null, shell, bar);
+            SetHeadTracked(headPose);
+            modes.RecenterBar();
+            var position = bar.position;
+
+            camera.transform.position += Vector3.forward * 2f;
+
+            Assert.That(modes.TryPlaceBarAtStartup(), Is.False);
+            Assert.That(bar.position, Is.EqualTo(position));
+        }
+
+        private static void SetHeadTracked(XRHeadPose headPose) =>
+            typeof(XRHeadPose).GetProperty(nameof(XRHeadPose.IsTracked)).SetValue(headPose, true);
 
         [Test]
         public void Configure_StartsImmersiveAndDisablesPassthroughUntilLaunchChoice()

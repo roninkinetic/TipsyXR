@@ -8,8 +8,8 @@ namespace TipsyXR
     public sealed partial class BarBootstrap
     {
         PatronTutorial patronTutorial;
-        GameObject patronCard, guide, finishDrawer;
-        TextMesh patronHeading, patronBody;
+        GameObject patronCard, prepLessonCard, guide, finishDrawer;
+        TextMesh patronHeading, patronBody, prepHeading, prepLessonBody;
         WorldButton patronContinue, patronSkip;
 
         static bool ControllerMode => Application.isMobilePlatform || XRSettings.isDeviceActive
@@ -27,6 +27,14 @@ namespace TipsyXR
             patronTutorial = gameObject.AddComponent<PatronTutorial>();
             patronContinue = Button(card, "TAKE ORDER", new Vector3(-.090f, -.104f, -.02f), () => patronTutorial.Continue(), .31f, .059f);
             patronSkip = Button(card, "SKIP", new Vector3(.162f, -.104f, -.02f), () => patronTutorial.Skip(), .135f, .059f);
+
+            var prepCard = Child("Shark prep lesson", prepStation);
+            prepCard.localPosition = new Vector3(-.43f, 2.055f, 1.02f);
+            prepCard.localRotation = Quaternion.Euler(-7f, 12f, 0);
+            Card(prepCard, "Prep lesson paper", new Vector2(.55f, .245f), cream);
+            prepHeading = Text("Prep lesson heading", prepCard, new Vector3(0, .074f, -.017f), "", .038f, Ink);
+            prepLessonBody = Text("Prep lesson body", prepCard, new Vector3(0, -.014f, -.019f), "", .033f, Ink);
+            prepLessonCard = prepCard.gameObject;
             guide = BuildGuide(root);
             patronTutorial.Changed += RefreshPatronCard;
             patronTutorial.Configure(Orders, Glass, ginBottle, ControllerMode);
@@ -35,10 +43,15 @@ namespace TipsyXR
 
         void RefreshPatronCard()
         {
-            patronCard.SetActive(patronTutorial.Visible && !guide.activeSelf && !selectedActivity.HasValue
-                && (!audioCard || !audioCard.activeSelf) && (!recipeCard || !recipeCard.activeSelf));
+            bool showLesson = patronTutorial.Visible && !GameMenuIsOpen && !guide.activeSelf && !selectedActivity.HasValue
+                && (!audioCard || !audioCard.activeSelf) && (!recipeCard || !recipeCard.activeSelf)
+                && (!menuCard || !menuCard.activeSelf);
+            patronCard.SetActive(showLesson);
+            prepLessonCard.SetActive(showLesson && patronTutorial.Stage is PatronStage.FindGin or PatronStage.PourGin or PatronStage.ServeGin);
             patronHeading.text = patronTutorial.Title;
             patronBody.text = Wrap(patronTutorial.Body, 36);
+            prepHeading.text = patronHeading.text;
+            prepLessonBody.text = patronBody.text;
             patronContinue.gameObject.SetActive(!string.IsNullOrEmpty(patronTutorial.ActionLabel));
             patronContinue.SetLabel(patronTutorial.ActionLabel);
             patronSkip.gameObject.SetActive(patronTutorial.CanSkip);
@@ -76,6 +89,7 @@ namespace TipsyXR
 
         void ToggleGuide()
         {
+            if (TryToggleGameMenuPage(guide)) return;
             bool open = !guide.activeSelf;
             if (open)
             {
@@ -84,6 +98,7 @@ namespace TipsyXR
                 finishDrawer.SetActive(false);
                 audioCard.SetActive(false);
                 recipeCard.SetActive(false);
+                menuCard.SetActive(false);
             }
             guide.SetActive(open);
             RefreshPatronCard();
@@ -91,6 +106,7 @@ namespace TipsyXR
 
         void ReplayPatron()
         {
+            CloseGameMenu();
             guide.SetActive(false);
             replayingFirstOrder = !patronTutorial.Visible && !Orders.IsGinTutorial;
             if (replayingFirstOrder)
@@ -106,9 +122,11 @@ namespace TipsyXR
 
         void ReplayActivityLesson()
         {
+            CloseGameMenu();
             guide.SetActive(false);
             activityMenu.SetActive(true);
             showNextActivityLesson = true;
+            FinishMessage("Turn around to the prep station for the minigame lessons.");
             RefreshPatronCard();
         }
     }

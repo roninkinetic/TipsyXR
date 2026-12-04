@@ -10,6 +10,7 @@ Shader "TipsyXR/PixelProp"
         _LiquidColor ("Liquid Color", Color) = (1,1,1,1)
         _LiquidLayerCount ("Liquid Layer Count", Float) = 0
         _Spectral ("Spectral Finish", Float) = 0
+        [HideInInspector] _WriteDepth ("Opaque Pixel Depth Write", Float) = 0
     }
     SubShader
     {
@@ -18,7 +19,7 @@ Shader "TipsyXR/PixelProp"
         {
             Tags { "LightMode"="UniversalForward" }
             Blend SrcAlpha OneMinusSrcAlpha, One OneMinusSrcAlpha
-            ZWrite Off
+            ZWrite [_WriteDepth]
             Cull Off
 
             HLSLPROGRAM
@@ -40,6 +41,7 @@ Shader "TipsyXR/PixelProp"
                 float _FillLine;
                 float _LiquidLayerCount;
                 half _Spectral;
+                half _WriteDepth;
             CBUFFER_END
 
             struct Attributes
@@ -70,6 +72,11 @@ Shader "TipsyXR/PixelProp"
                 UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);
                 float2 sourceUV = _ArtRect.xy + input.uv * _ArtRect.zw;
                 half4 outline = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, sourceUV);
+                if (_WriteDepth > .5h)
+                {
+                    clip(outline.a - .5h);
+                    return half4(outline.rgb, 1.0h);
+                }
                 if (_HasGlass < .5h) return outline;
 
                 // The original glass texture defines where liquid and sheen are visible.

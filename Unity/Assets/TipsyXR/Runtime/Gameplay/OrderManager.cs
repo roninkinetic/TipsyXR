@@ -9,11 +9,12 @@ namespace TipsyXR.Gameplay
     public sealed class OrderManager : MonoBehaviour
     {
         const string GinTutorialId = "tutorial_gin";
-        const string FishOilId = "fish_oil";
 
         public TextMesh Display;
+        public TextMesh PreparationDisplay;
         public TextMesh PatronDisplay;
         public RecipeDefinition CurrentRecipe { get; private set; }
+        public RecipeDifficulty Difficulty { get; private set; } = RecipeCatalog.DefaultDifficulty;
         public bool IsGinTutorial => CurrentRecipe?.Id == GinTutorialId;
         public bool IsPractice { get; private set; }
         internal bool HasRestoredSnapshot { get; private set; }
@@ -33,6 +34,7 @@ namespace TipsyXR.Gameplay
             public string[] deferredSpeciesRecipeIds;
             public bool completed, hasLastResult;
             public int servedCount, cash;
+            public RecipeDifficulty difficulty;
             public ResultSnapshot lastResult;
         }
 
@@ -82,12 +84,19 @@ namespace TipsyXR.Gameplay
         public void SetRecipe(RecipeDefinition recipe)
         {
             if (recipe == null) throw new ArgumentNullException(nameof(recipe));
-            if (recipe.Id != GinTutorialId && recipe.Id != FishOilId)
+            if (IsRegularRecipe(recipe))
             {
                 regularRecipeCursor = recipe.Id;
                 deferredSpeciesRecipes.Clear();
             }
             ActivateRecipe(recipe);
+        }
+
+        public bool SetDifficulty(RecipeDifficulty difficulty)
+        {
+            if (!RecipeCatalog.IsDifficulty(difficulty)) return false;
+            Difficulty = difficulty;
+            return true;
         }
 
         void ActivateRecipe(RecipeDefinition recipe)
@@ -106,6 +115,7 @@ namespace TipsyXR.Gameplay
                 hasLastResult = LastResult != null,
                 servedCount = ServedCount,
                 cash = Cash,
+                difficulty = Difficulty,
                 feedback = feedback,
                 regularRecipeCursor = regularRecipeCursor,
                 deferredSpeciesRecipeIds = deferredSpeciesRecipes.ConvertAll(recipe => recipe.Id).ToArray()
@@ -129,6 +139,9 @@ namespace TipsyXR.Gameplay
         {
             var recipe = FindSnapshotRecipe(snapshot?.recipeId);
             if (recipe == null) return false;
+
+            // Older checkpoints omit this value and keep the caller's configured difficulty.
+            SetDifficulty(snapshot.difficulty);
 
             var cursorRecipe = FindSnapshotRecipe(snapshot.regularRecipeCursor);
             regularRecipeCursor = IsRegularRecipe(cursorRecipe) ? cursorRecipe.Id : IsRegularRecipe(recipe) ? recipe.Id : null;
@@ -160,7 +173,8 @@ namespace TipsyXR.Gameplay
             return recipe?.Id == id ? recipe : null;
         }
 
-        static bool IsRegularRecipe(RecipeDefinition recipe) => recipe != null && recipe.Id != GinTutorialId && recipe.Id != FishOilId;
+        static bool IsRegularRecipe(RecipeDefinition recipe) => recipe != null && recipe.Id != GinTutorialId &&
+            recipe.Id != RecipeCatalog.FishingRewardId;
 
         static ScoreResult RestoreResult(ResultSnapshot snapshot, bool completed)
         {
@@ -237,7 +251,7 @@ namespace TipsyXR.Gameplay
 
         public void RefreshDisplay()
         {
-            if (!Display || CurrentRecipe == null) return;
+            if (CurrentRecipe == null || (!Display && !PreparationDisplay)) return;
             var text = new StringBuilder();
             text.Append(CurrentRecipe.DisplayName).Append('\n');
             float total = 0f;
@@ -252,6 +266,8 @@ namespace TipsyXR.Gameplay
                 if (!string.Equals(tag, "shaken", StringComparison.OrdinalIgnoreCase)) text.Append("  + ").Append(tag.Replace('_', ' '));
             if (CurrentRecipe.IcePreference == IcePreference.Required) text.Append("  + ice");
             else if (CurrentRecipe.IcePreference == IcePreference.Forbidden) text.Append("  /  No ice");
+            if (PreparationDisplay) PreparationDisplay.text = WrapForBoard(text.ToString(), 36);
+            if (!Display) return;
             text.Append("\n\n").Append(feedback).Append("\nServed: ").Append(ServedCount).Append("  Cash: $").Append(Cash);
             Display.text = WrapForBoard(text.ToString(), 38);
         }
@@ -307,7 +323,7 @@ namespace TipsyXR.Gameplay
             if (RecipeCatalog.All.Count == 0) return;
             if (species != null)
             {
-                int waiting = deferredSpeciesRecipes.FindIndex(recipe => CanOrder(recipe, species));
+                int waiting = deferredSpeciesRecipes.FindIndex(recipe => RecipeCatalog.Includes(recipe, Difficulty) && CanOrder(recipe, species));
                 if (waiting >= 0)
                 {
                     var recipe = deferredSpeciesRecipes[waiting];
@@ -324,14 +340,14 @@ namespace TipsyXR.Gameplay
             for (int offset = 1; offset <= RecipeCatalog.All.Count; offset++)
             {
                 var recipe = RecipeCatalog.All[(currentIndex + offset) % RecipeCatalog.All.Count];
-                if (species != null && recipe.Id == FishOilId) continue;
+                if (recipe.Id == RecipeCatalog.FishingRewardId || !RecipeCatalog.Includes(recipe, Difficulty)) continue;
                 if (species != null && !CanOrder(recipe, species))
                 {
                     if (!deferredSpeciesRecipes.Contains(recipe)) deferredSpeciesRecipes.Add(recipe);
                     continue;
                 }
 
-                if (recipe.Id != FishOilId) regularRecipeCursor = recipe.Id;
+                regularRecipeCursor = recipe.Id;
                 deferredSpeciesRecipes.Remove(recipe);
                 ActivateRecipe(recipe);
                 return;

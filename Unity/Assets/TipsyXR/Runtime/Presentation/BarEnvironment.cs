@@ -25,12 +25,11 @@ namespace TipsyXR.Presentation
 
             var room = Instantiate(source, shell);
             room.name = "Original bar and booths";
-            // The source camera looks toward -Z from behind the counter. Turn
-            // the shell to match Unity's +Z play direction and place the source
-            // counter just beneath the shared XR work surface.
-            room.transform.localPosition = new Vector3(.18f, 0, .87f);
+            // Godot faces its customer seats toward -Z and turns to +Z for prep.
+            // Align that service aisle with Unity's +Z facing direction.
+            room.transform.localPosition = new Vector3(.18f, 0, 1.10f);
             room.transform.localRotation = Quaternion.Euler(0, 180f, 0);
-            room.transform.localScale = Vector3.one * .72f;
+            room.transform.localScale = new Vector3(.72f, .80f, .72f);
 
             var lit = Shader.Find("Universal Render Pipeline/Lit");
             if (lit)
@@ -52,6 +51,8 @@ namespace TipsyXR.Presentation
                 new Vector3(1.49f, 1.17f, 3.32f), new Color(1f, .70f, .40f), 1.85f, 4f, 65f);
             AddSpot(shell, "Bar lamp", new Vector3(.22f, 2.5f, .35f),
                 new Vector3(.0f, .78f, .65f), new Color(1f, .79f, .51f), 2.4f, 3f, 86f);
+            AddSpot(shell, "Rear prep lamp", new Vector3(-.20f, 2.42f, -.34f),
+                new Vector3(.0f, 1.12f, -.91f), new Color(1f, .85f, .65f), 2.8f, 3.2f, 84f);
         }
 
         void OnEnable()
