@@ -1,3 +1,4 @@
+using System;
 using TipsyXR.Domain;
 using TipsyXR.Interaction;
 using UnityEngine;
@@ -17,6 +18,11 @@ namespace TipsyXR.Gameplay
         public Color LiquidColor = new Color(.7f, .85f, .35f);
         public DrinkMix Mix { get; private set; }
         public Grabbable Grab { get; private set; }
+        public bool IsShaker { get; private set; }
+        public bool IsLiquidAvailable => LiquidIsAvailable?.Invoke() != false;
+        internal Func<bool> LiquidIsAvailable;
+        internal Func<bool> CanReceiveLiquid;
+        internal event Action<DrinkVessel> LiquidReceived;
 
         Vector3 fillScale, fillPosition;
         Renderer fillRenderer;
@@ -30,11 +36,12 @@ namespace TipsyXR.Gameplay
             if (fillProperties == null) fillProperties = new MaterialPropertyBlock();
         }
 
-        public void Initialize(float capacityMl, string glassType, Transform fillVisual = null, Transform mouth = null)
+        public void Initialize(float capacityMl, string glassType, Transform fillVisual = null, Transform mouth = null, bool isShaker = false)
         {
             Grab = GetComponent<Grabbable>();
             CapacityMl = Mathf.Max(1f, capacityMl);
             GlassType = glassType;
+            IsShaker = isShaker;
             Mix = new DrinkMix(CapacityMl) { GlassType = glassType };
             if (fillVisual) FillVisual = fillVisual;
             if (mouth) Mouth = mouth;
@@ -52,8 +59,33 @@ namespace TipsyXR.Gameplay
             out float accepted, out Vector3 entry)
         {
             accepted = 0f;
+            if (!TryFindPourEntry(spoutPosition, impactPosition, out entry)) return false;
+            accepted = Mix.AddLiquid(ingredient, amountMl);
+            if (accepted > 0f)
+            {
+                Mix.ProcessingTags.Remove("shaken");
+                LiquidReceived?.Invoke(this);
+            }
+            return true;
+        }
+
+        internal Vector3 PourOrigin => Mouth ? Mouth.position : transform.position + transform.up * .15f;
+
+        internal float TransferInto(DrinkVessel destination, float requestedMl, Vector3 start, Vector3 impact, out Vector3 entry)
+        {
+            entry = impact;
+            if (!destination || destination == this || destination.IsShaker == IsShaker ||
+                !destination.TryFindPourEntry(start, impact, out entry)) return 0f;
+            float received = Mix.TransferLiquidTo(destination.Mix, requestedMl);
+            if (received > 0f) destination.LiquidReceived?.Invoke(destination);
+            return received;
+        }
+
+        bool TryFindPourEntry(Vector3 spoutPosition, Vector3 impactPosition, out Vector3 entry)
+        {
             entry = impactPosition;
-            var rim = Mouth ? Mouth.position : transform.position + transform.up * .15f;
+            if (!IsLiquidAvailable || CanReceiveLiquid?.Invoke() == false) return false;
+            var rim = PourOrigin;
             Vector3 up = transform.up;
             if (Vector3.Dot(up, Vector3.up) < .6f) return false;
 
@@ -70,7 +102,6 @@ namespace TipsyXR.Gameplay
             if ((crossing - rim).sqrMagnitude > MouthRadius * MouthRadius) return false;
 
             if (distanceToRim > 0f) entry = crossing;
-            accepted = Mix.AddLiquid(ingredient, amountMl);
             return true;
         }
 

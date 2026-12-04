@@ -177,6 +177,7 @@ namespace TipsyXR
                 ReleaseHands();
                 Glass.ClearDrink();
                 Glass.Grab.ResetHome();
+                if (shakerVessel && !Orders.IsPractice) shakerVessel.ClearDrink();
             }
             ApplyMenuDifficulty();
 

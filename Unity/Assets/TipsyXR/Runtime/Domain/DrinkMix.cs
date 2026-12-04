@@ -16,6 +16,7 @@ namespace TipsyXR.Domain
         public float OverflowMl { get; private set; }
         public float OverfillPercent => OverflowMl / CapacityMl * 100f;
         public float FillRatio => DomainMath.Clamp(TotalMl / CapacityMl, 0f, 1f);
+        readonly List<string> transferIngredients = new List<string>();
 
         public float TotalMl
         {
@@ -54,6 +55,50 @@ namespace TipsyXR.Domain
         {
             string id = DomainMath.CleanId(tag);
             if (id.Length > 0) ProcessingTags.Add(id);
+        }
+
+        internal float TransferLiquidTo(DrinkMix target, float requestedMl)
+        {
+            if (target == null || target == this || !DomainMath.IsFinite(requestedMl) || requestedMl <= 0f) return 0f;
+            float available = TotalMl;
+            float targetBefore = target.TotalMl;
+            float transferable = Math.Min(available, Math.Min(requestedMl, Math.Max(0f, target.CapacityMl - targetBefore)));
+            if (transferable <= 0f) return 0f;
+
+            // Split every ingredient in proportion so tipping cannot change a recipe.
+            float fraction = transferable / available;
+            transferIngredients.Clear();
+            foreach (var item in Ingredients)
+                if (DomainMath.IsFinite(item.Value) && item.Value > 0f) transferIngredients.Add(item.Key);
+            float received = 0f;
+            foreach (string ingredient in transferIngredients)
+            {
+                float sourceAmount = Ingredients[ingredient];
+                float amount = Math.Min(sourceAmount, Math.Min(sourceAmount * fraction, transferable - received));
+                if (amount <= 0f) continue;
+                target.Ingredients.TryGetValue(ingredient, out float prior);
+                target.Ingredients[ingredient] = prior + amount;
+                if (amount >= sourceAmount) Ingredients.Remove(ingredient);
+                else Ingredients[ingredient] = sourceAmount - amount;
+                received += amount;
+            }
+            if (received <= 0f) return 0f;
+
+            // A blend is shaken only when all of its liquid has been shaken.
+            bool mixedWithUnshaken = targetBefore > 0f && !target.ProcessingTags.Contains("shaken");
+            target.ProcessingTags.UnionWith(ProcessingTags);
+            if (mixedWithUnshaken || !ProcessingTags.Contains("shaken")) target.ProcessingTags.Remove("shaken");
+            float transferredOverflow = OverflowMl * (received / available);
+            target.OverflowMl += transferredOverflow;
+            OverflowMl -= transferredOverflow;
+            if (TotalMl <= .0001f)
+            {
+                target.HasIce |= HasIce;
+                target.Garnishes.AddRange(Garnishes);
+                target.OverflowMl += OverflowMl;
+                Clear();
+            }
+            return received;
         }
 
         internal void RestoreOverflow(float amount) =>

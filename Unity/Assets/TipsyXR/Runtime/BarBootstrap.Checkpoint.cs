@@ -80,6 +80,11 @@ namespace TipsyXR
             if (!applicationPaused && Time.unscaledTime >= nextCheckpoint) SaveCheckpoint();
         }
 
+        void RestoreShaker()
+        {
+            resumedShift?.Shaker?.Restore(shakerVessel.Mix);
+        }
+
         void SaveCheckpoint()
         {
             nextCheckpoint = Time.unscaledTime + CheckpointInterval;
@@ -93,6 +98,7 @@ namespace TipsyXR
                 Pace = pacing.CaptureSnapshot(),
                 Drink = ShiftCheckpoint.DrinkState.Capture(Glass.Mix),
                 OtherGlasses = CaptureOtherGlasses(),
+                Shaker = shakerVessel && HasContents(shakerVessel) ? ShiftCheckpoint.DrinkState.Capture(shakerVessel.Mix) : null,
                 BottleStock = new ShiftCheckpoint.Amount[shelfBottles.Count],
                 PatronId = currentServicePatron?.Id,
                 RegularPatronIndex = regularPatronIndex,

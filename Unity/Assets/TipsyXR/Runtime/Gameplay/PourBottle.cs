@@ -19,6 +19,7 @@ namespace TipsyXR.Gameplay
         public bool IsPouring { get; private set; }
         public bool IsSpilling { get; private set; }
         public bool IsDraining { get; private set; }
+        public DrinkVessel PourTarget { get; private set; }
         public Grabbable Grab { get; private set; }
         public event Action<DrinkVessel> PouredInto;
 
@@ -78,7 +79,7 @@ namespace TipsyXR.Gameplay
             var direction = Physics.gravity.sqrMagnitude > .01f ? Physics.gravity.normalized : Vector3.down;
             Vector3 end = start + direction * MaximumPourDistance;
             DrinkVessel target = null;
-            if (TryFindPourImpact(start, direction, MaximumPourDistance, out var impact))
+            if (TryFindPourImpact(transform, pourHits, start, direction, MaximumPourDistance, out var impact))
             {
                 end = impact.point;
                 target = impact.collider.GetComponentInParent<DrinkVessel>();
@@ -112,7 +113,7 @@ namespace TipsyXR.Gameplay
             Vector3 end = drain;
             DrinkVessel glass = null;
             if (toDrain.sqrMagnitude > .001f &&
-                TryFindPourImpact(start, toDrain.normalized, toDrain.magnitude, out var hit))
+                TryFindPourImpact(transform, pourHits, start, toDrain.normalized, toDrain.magnitude, out var hit))
             {
                 var vessel = hit.collider.GetComponentInParent<DrinkVessel>();
                 if (vessel && vessel.Grab.IsHeld && vessel.Grab.Owner != tapHand)
@@ -133,8 +134,12 @@ namespace TipsyXR.Gameplay
             RemainingMl -= amount;
             float accepted = 0f;
             IsDraining = false;
+            PourTarget = null;
             if (target && target.TryReceivePour(IngredientId, amount, start, end, out accepted, out var entry))
+            {
+                PourTarget = target;
                 end = entry;
+            }
             else if (drain.HasValue)
             {
                 IsDraining = true;
@@ -151,9 +156,9 @@ namespace TipsyXR.Gameplay
             }
         }
 
-        bool TryFindPourImpact(Vector3 start, Vector3 direction, float distance, out RaycastHit impact)
+        internal static bool TryFindPourImpact(Transform source, RaycastHit[] hits, Vector3 start, Vector3 direction,
+            float distance, out RaycastHit impact)
         {
-            RaycastHit[] hits = pourHits;
             int count = Physics.RaycastNonAlloc(start, direction, hits, distance, ~0, QueryTriggerInteraction.Ignore);
             if (count == hits.Length)
             {
@@ -165,7 +170,7 @@ namespace TipsyXR.Gameplay
             for (int index = 0; index < count; index++)
             {
                 RaycastHit hit = hits[index];
-                if (hit.distance >= nearest || hit.collider.transform.IsChildOf(transform)) continue;
+                if (hit.distance >= nearest || hit.collider.transform.IsChildOf(source)) continue;
                 nearest = hit.distance;
                 impact = hit;
             }
@@ -181,7 +186,12 @@ namespace TipsyXR.Gameplay
             if (initialMl <= 0f) initialMl = RemainingMl;
             RemainingMl = Mathf.Clamp(remaining, 0f, initialMl);
         }
-        internal void StopPouring() { IsPouring = IsSpilling = IsDraining = false; if (Stream) Stream.enabled = false; }
+        internal void StopPouring()
+        {
+            IsPouring = IsSpilling = IsDraining = false;
+            PourTarget = null;
+            if (Stream) Stream.enabled = false;
+        }
         void OnDisable() => StopPouring();
         void OnDestroy() { if (ownedStreamMaterial) Destroy(ownedStreamMaterial); }
     }

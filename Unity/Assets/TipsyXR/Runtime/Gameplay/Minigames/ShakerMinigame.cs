@@ -6,8 +6,8 @@ namespace TipsyXR.Gameplay.Minigames
 {
     public sealed class ShakerMinigame : MonoBehaviour
     {
-        public const float GoalMin = .40f;
-        public const float GoalMax = .60f;
+        public const float GoalMin = .30f;
+        public const float GoalMax = .70f;
         public const float HoldSeconds = 3f;
         public const float TimeLimit = 12f;
         const float PumpAmount = .12f;
@@ -33,6 +33,7 @@ namespace TipsyXR.Gameplay.Minigames
         float elapsed, sinceLastPump, targetLevel, markerBottom, markerTravel, progressBottom, trackHeight;
 
         public bool IsRunning { get; private set; }
+        public bool HasStarted => IsRunning && started;
         public float Level { get; private set; }
         public float HeldInBand { get; private set; }
         public string ResultMessage { get; private set; }
@@ -86,7 +87,7 @@ namespace TipsyXR.Gameplay.Minigames
             interrupted = false;
             if (cup.Mix.Ingredients.Count < 2)
             {
-                Finish(false, "Pour two different ingredients before shaking.");
+                Finish(false, "Add two different ingredients to the shaker first.");
                 return;
             }
             float deltaTime = Time.deltaTime;
@@ -158,7 +159,7 @@ namespace TipsyXR.Gameplay.Minigames
             string hint = !engaged ? WaitingHint(false) : Level > GoalMax ? "Slow down" :
                 buildingHold ? "Keep that rhythm" : "Shake a little faster";
             Draw(hint, buildingHold);
-            if (HeldInBand >= HoldSeconds) Finish(true, "Shaken. Serve when ready.");
+            if (HeldInBand >= HoldSeconds) Finish(true, "Shaken. Tip the shaker over a glass to serve.");
             else if (elapsed >= TimeLimit) Finish(false, "Time ran out. Use even strokes to stay in green.");
         }
 

@@ -21,7 +21,7 @@ namespace TipsyXR
         FishingMinigame fishing;
         BloodMinigame blood;
         Grabbable knife, iceShaver, shaker, rod;
-        DrinkVessel activityGlass;
+        DrinkVessel activityGlass, shakerVessel;
         bool activityRunning, showNextActivityLesson, cutRewardEarned, fishOrderWaiting;
         string cuttingMessage;
 
@@ -121,6 +121,15 @@ namespace TipsyXR
             shaker.ConfigureGrip(StationToolArt.ShakerGrip, Vector3.forward);
             shaker.Acquired += _ => TryUseTool(Activity.Shake);
             StationToolArt.CreateShaker(shaker.transform);
+            var mouth = Child("Shaker mouth", shaker.transform);
+            mouth.localPosition = new Vector3(0f, .125f, 0f);
+            Shape("Shaker opening", PrimitiveType.Cylinder, mouth, Vector3.zero,
+                new Vector3(.054f, .001f, .054f), dark, false);
+            shakerVessel = shaker.gameObject.AddComponent<DrinkVessel>();
+            shakerVessel.Initialize(250f, "shaker", mouth: mouth, isShaker: true);
+            shakerVessel.MouthRadius = .052f;
+            shakerVessel.LiquidIsAvailable = () => !Orders.IsPractice;
+            shakerVessel.CanReceiveLiquid = () => !shaking.HasStarted;
             var panel = Child("Shaker meter", station);
             panel.localPosition = new Vector3(.18f, 1.63f, .78f);
             const float trackHeight = .250f, trackCenter = .018f, trackBottom = trackCenter - trackHeight * .5f;
@@ -143,8 +152,10 @@ namespace TipsyXR
                 new Vector3(.023f, .001f, .002f), brass, false).transform;
             var readout = Text("Shaker status", panel, new Vector3(0, -.164f, -.019f), "", .033f, Paper);
             shaking = station.gameObject.AddComponent<ShakerMinigame>();
-            shaking.Configure(shaker, Glass, readout, marker, progress, markerTravel, trackHeight,
+            shaking.Configure(shaker, shakerVessel, readout, marker, progress, markerTravel, trackHeight,
                 won => FinishActivity(won, shaking.ResultMessage), ActivityInputReady);
+            station.gameObject.AddComponent<ShakerLiquidTransfer>().Configure(shakerVessel, LeftHand, RightHand,
+                ActivityInputReady, () => !shaking.IsRunning, () => TryUseTool(Activity.Shake), SelectGlass);
             panel.gameObject.SetActive(false);
             return panel.gameObject;
         }
@@ -320,15 +331,18 @@ namespace TipsyXR
             if ((activity == Activity.LemonHalf || activity == Activity.LemonSlice) && Glass.Mix.Garnishes.Count >= 10)
                 return "The glass already has ten garnishes. Clear finishes or finish the drink.";
             if (activity != Activity.Shake) return null;
-            if (Glass.Mix.ProcessingTags.Contains("shaken")) return "This drink is already shaken.";
-            return Glass.Mix.Ingredients.Count < 2 ? "Pour two different ingredients before using the shaker." : null;
+            if (!shakerVessel.IsLiquidAvailable) return "Finish the practice order before using the shaker.";
+            if (shakerVessel.Mix.ProcessingTags.Contains("shaken")) return "Already shaken. Tip the shaker into a serving glass.";
+            return shakerVessel.Mix.Ingredients.Count < 2
+                ? "Pour two ingredients into the shaker, or tip a mixed glass into it." : null;
         }
 
         void BeginActivity(Activity activity)
         {
-            activityGlass = Glass;
+            activityGlass = activity == Activity.Shake ? shakerVessel : Glass;
             activityRunning = true;
             activityStart.gameObject.SetActive(false);
+            shakerRouteCard.SetActive(false);
             switch (activity)
             {
                 case Activity.Shake:
@@ -389,6 +403,7 @@ namespace TipsyXR
             fishingPanel.SetActive(false);
             bloodPanel.SetActive(false);
             activityCard.SetActive(false);
+            shakerRouteCard.SetActive(true);
             RefreshPatronCard();
         }
 
@@ -418,8 +433,8 @@ namespace TipsyXR
         static string ActivityInstructions(Activity activity) => activity switch
         {
             Activity.Shake => ControllerMode
-                ? "Pour two ingredients first. Hold\nthe shaker with a middle pinch.\nShake evenly to stay in green\nuntil the gold bar fills."
-                : "Pour two ingredients. Drag the shaker back and forth or alternate Q and E. Keep the icon in green until the gold bar fills.",
+                ? "Pour into the shaker from bottles\nor tip a mixed glass into it.\nShake in green until the bar fills,\nthen tip it into a serving glass."
+                : "Fill the shaker from bottles or a mixed glass. Hold T to tilt. Drag back and forth or alternate Q and E to stay in green, then pour into a serving glass.",
             Activity.LemonHalf or Activity.LemonSlice => ControllerMode
                 ? "Hold the knife with a middle pinch.\nThe gold ring shows blade contact.\nCut along the dotted guide and lift\nbetween cuts."
                 : "Drag the knife through the lemon along the dotted guide. Release and grab again between cuts.",
@@ -430,8 +445,8 @@ namespace TipsyXR
                 ? "Hold the rod with a middle pinch.\nOn gold, pinch thumb and index.\nYou can point your free hand at\nREEL and pinch. Land five reels."
                 : "Press REEL when the needle enters the gold zone. While dragging the rod, Space also reels. Land five reels.",
             _ => ControllerMode
-                ? "Point at a drop. Touch your index\nfinger to your thumb when the rings\nmeet to refill the blood bottle."
-                : "Click each drop as the shrinking ring reaches its edge to refill the blood bottle."
+                ? "Point at a drop and index pinch\nwhen the moving ring turns gold."
+                : "Click each drop when the moving ring turns gold."
         };
     }
 }

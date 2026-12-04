@@ -12,7 +12,7 @@ VR and MR share the same bar, drink, and current order. Both modes are on the Ba
 
 The Unity bar includes all five Godot minigames. Shark orders the tutorial gin, the ten regular patrons rotate through service, and winning a fishing round brings in Angle or Fishman. Species-specific recipes wait for an eligible patron. **Recipes** opens to the current ticket and lets players browse the current menu, including ingredient ratios and required finishes. The Guide explains preparation labels and offers first-order practice and minigame lessons.
 
-The shift resumes from a local checkpoint with its current patron, ticket, prepared drinks, bottle stock, cash, adaptive pace, and any fish patron waiting to be seated. Shark's replay uses a separate practice drink and keeps the saved shift. Active minigame rounds can be restarted after relaunch, and rewards already credited to the drink or stock are saved. Ice and garnishes appear on the glass using the original sprites, and the spectral finish uses the original cyan and violet palette.
+The shift resumes from a local checkpoint with its current patron, ticket, prepared drinks, shaker contents, bottle stock, cash, adaptive pace, and any fish patron waiting to be seated. Shark's replay uses a separate practice drink and keeps the saved shift. Active minigame rounds can be restarted after relaunch, and rewards already credited to the drink or stock are saved. Ice and garnishes appear on the glass using the original sprites, and the spectral finish uses the original cyan and violet palette.
 
 The original **Piano Saxophone** plays during bar service. The **Audio** card also offers **Piano Solo 1** and **Shop Theme**. Point at either volume slider, pinch thumb to index finger and drag left or right. The mix previews while you drag and saves each slider independently. Original cues cover selection, glass pickup, pouring, the shaker, cutting and shaving, blood collection, patron arrivals, and payouts.
 
@@ -44,11 +44,11 @@ Each larger menu includes the recipes from the smaller menus. Changes apply to t
 
 | Minigame | Quest interaction and reward |
 | --- | --- |
-| Shake | Pour two different ingredients into the same glass. Pick up the shaker between the glass shelf and the sink to start. Use short back-and-forth strokes and keep the icon in the green zone until the gold bar fills. |
+| Shake | Pour bottles directly into the shaker, or fill a glass and tip it into the shaker. With two different ingredients in the shaker, pick it up and use short back-and-forth strokes. Stay in the green zone until the gold bar fills, then tip the shaker over a glass. |
 | Lemon cutting | Pick up the knife to start cutting, or select **CUT HALF** or **CUT SLICE** beside the board. Lower the knife tip until the gold contact ring appears, then follow the dotted guide. |
 | Ice shaving | Pick up the 3D shaver and use short strokes along the remaining green rim. Keep the red core intact to add ice. |
 | Fishing | Pick up the rod to start the round. Select **REEL** with your free hand when the needle reaches gold. Five successful reels attract a fish patron. |
-| Blood collection | Select **COLLECT BLOOD** on the drink shelf. Point at each drop and pinch thumb to index finger as its ring reaches the mark. Successful hits credit the bottle immediately, including when leaving the round early. |
+| Blood collection | Select **COLLECT BLOOD** on the drink shelf. Point at each drop and pinch thumb to index finger while its moving ring is gold. Successful hits credit the bottle immediately, including when leaving the round early. |
 
 Minigames pause their timers and ignore scoring input when tracked controls are interrupted. The desktop preview uses mouse dragging for physical tools. Alternate **Q** and **E** as another way to shake, click **REEL** or press **Space** while holding the rod, and click blood drops to collect them.
 

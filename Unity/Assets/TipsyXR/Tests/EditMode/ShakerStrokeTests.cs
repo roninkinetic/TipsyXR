@@ -10,8 +10,10 @@ namespace TipsyXR.Tests
 
         [TestCase(.5f, .45f, true)]
         [TestCase(.5f, .65f, false)]
-        [TestCase(.3f, .1f, false)]
-        [TestCase(.7f, .1f, false)]
+        [TestCase(.3f, .1f, true)]
+        [TestCase(.7f, .1f, true)]
+        [TestCase(.29f, .1f, false)]
+        [TestCase(.71f, .1f, false)]
         public void HoldProgressRequiresTheGreenBandAndRecentPhysicalMovement(float level, float seconds, bool buildsProgress)
         {
             Assert.That(ShakerMinigame.IsHoldingPace(level, seconds), Is.EqualTo(buildsProgress));

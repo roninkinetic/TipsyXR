@@ -1,4 +1,6 @@
+using TipsyXR.Domain;
 using TipsyXR.Gameplay;
+using TipsyXR.Presentation;
 using TipsyXR.UI;
 using UnityEngine;
 using UnityEngine.XR;
@@ -11,6 +13,15 @@ namespace TipsyXR
         GameObject patronCard, prepLessonCard, guide, finishDrawer;
         TextMesh patronHeading, patronBody, patronInputHint, prepHeading, prepLessonBody;
         WorldButton patronContinue, patronSkip;
+
+        const string FirstRegularServeGuideKey = "TipsyXR.Tutorial.FirstRegularServe.v1";
+        static readonly int ToolColorId = Shader.PropertyToID("_BaseColor");
+        GameObject shakerGuideIcon;
+        MeshRenderer shakerGuideModel;
+        Material[] shakerGuideMaterials;
+        PropGuidanceGlow draftGuideGlow;
+        RecipeDefinition lastGuidedRecipe;
+        bool firstRegularServeGuided, ginGuideVisible, ingredientGuideVisible, shakerGuideVisible;
 
         static bool ControllerMode => Application.isMobilePlatform || XRSettings.isDeviceActive
             || InputDevices.GetDeviceAtXRNode(XRNode.Head).isValid;
@@ -37,6 +48,8 @@ namespace TipsyXR
             prepLessonBody = Text("Prep lesson body", prepCard, new Vector3(0, -.014f, -.019f), "", .033f, Ink);
             prepLessonCard = prepCard.gameObject;
             guide = BuildGuide(root);
+            firstRegularServeGuided = PlayerPrefs.GetInt(FirstRegularServeGuideKey) != 0 || Orders.ServedCount > 1;
+            Orders.OrderServed += OnGuidedOrderServed;
             patronTutorial.Changed += RefreshPatronCard;
             patronTutorial.Configure(Orders, Glass, ginBottle, ControllerMode);
             RefreshPatronCard();
@@ -59,6 +72,93 @@ namespace TipsyXR
             patronInputHint.gameObject.SetActive(patronContinue.gameObject.activeSelf || patronTutorial.CanSkip);
         }
 
+        void OnGuidedOrderServed(ScoreResult result)
+        {
+            if (firstRegularServeGuided || !result.IsSatisfactory || Orders.IsGinTutorial || Orders.IsPractice) return;
+            firstRegularServeGuided = true;
+            PlayerPrefs.SetInt(FirstRegularServeGuideKey, 1);
+            PlayerPrefs.Save();
+        }
+
+        void LateUpdate()
+        {
+            if (!patronTutorial || !Orders || !shaker) return;
+            var recipe = Orders.CurrentRecipe;
+            bool showGuides = !GameMenuIsOpen;
+            bool unfinished = showGuides && recipe != null && !Orders.CurrentOrderComplete;
+            bool showGin = unfinished && Orders.IsGinTutorial &&
+                patronTutorial.Stage is PatronStage.FindGin or PatronStage.PourGin;
+            bool showIngredients = unfinished && !Orders.IsGinTutorial && !firstRegularServeGuided;
+            bool drinkIsShaken = Glass && Glass.Mix.ProcessingTags.Contains("shaken");
+            bool showShaker = showGuides && !drinkIsShaken && (selectedActivity == Activity.Shake ||
+                (unfinished && recipe.ProcessingTags.Contains("shaken")));
+
+            if (lastGuidedRecipe != recipe || ginGuideVisible != showGin || ingredientGuideVisible != showIngredients)
+            {
+                foreach (var bottle in shelfBottles)
+                {
+                    string id = bottle.IngredientId;
+                    bool highlight = (showGin && id == "gin") || (showIngredients && recipe.Ingredients.ContainsKey(id));
+                    var tint = highlight ? Color.Lerp(DrinkVessel.IngredientColor(id), Color.white, .34f) : Color.clear;
+                    var pixelArt = bottle.GetComponentInChildren<PixelProp>();
+                    if (pixelArt) pixelArt.SetGuidanceGlow(tint);
+                    else if (id == "beer") SetDraftGuidance(bottle, tint);
+                }
+                lastGuidedRecipe = recipe;
+                ginGuideVisible = showGin;
+                ingredientGuideVisible = showIngredients;
+            }
+
+            if (shakerGuideVisible != showShaker)
+            {
+                SetShakerGuidance(showShaker);
+                shakerGuideVisible = showShaker;
+            }
+        }
+
+        void SetDraftGuidance(PourBottle beer, Color tint)
+        {
+            if (!draftGuideGlow && tint.a > 0f)
+            {
+                var badge = beer.transform.parent.GetComponentInChildren<SpriteRenderer>();
+                if (!badge || !badge.sprite) return;
+                var tile = badge.sprite.rect;
+                var texture = badge.sprite.texture;
+                draftGuideGlow = PropGuidanceGlow.Attach(badge.transform, badge.sprite.bounds, texture,
+                    new Vector4(tile.x / texture.width, tile.y / texture.height, tile.width / texture.width, tile.height / texture.height));
+            }
+            if (draftGuideGlow) draftGuideGlow.Show(tint);
+        }
+
+        void SetShakerGuidance(bool active)
+        {
+            var amber = new Color(1f, .76f, .34f);
+            if (!shakerGuideIcon && active)
+            {
+                var guideIcon = Child("Shaker guidance", prepStation);
+                guideIcon.localPosition = ShakerHome + Vector3.up * .173f;
+                shakerGuideIcon = guideIcon.gameObject;
+                var icon = PixelProp.CreateGuidanceIcon(guideIcon, HeadCamera, "Garnishes/shaker", .065f);
+                if (icon) icon.SetGuidanceGlow(amber);
+                var model = shaker.GetComponentInChildren<StationToolArt>();
+                if (model)
+                {
+                    shakerGuideModel = model.GetComponent<MeshRenderer>();
+                    shakerGuideMaterials = shakerGuideModel.sharedMaterials;
+                }
+            }
+            if (shakerGuideIcon) shakerGuideIcon.SetActive(active);
+            if (!shakerGuideModel) return;
+            var block = new MaterialPropertyBlock();
+            for (int i = 0; i < shakerGuideMaterials.Length; i++)
+            {
+                shakerGuideModel.GetPropertyBlock(block, i);
+                Color surface = shakerGuideMaterials[i].color;
+                block.SetColor(ToolColorId, active ? Color.Lerp(surface, amber, .36f) : surface);
+                shakerGuideModel.SetPropertyBlock(block, i);
+            }
+        }
+
         GameObject BuildGuide(Transform root)
         {
             var sheet = Child("Bartender's guide", root);
@@ -78,7 +178,7 @@ namespace TipsyXR
             PixelArt(sheet, "Shaker legend", Art + "Garnishes/shaker", new Vector3(.105f, .105f, -.019f), .085f, .085f);
             Text("Shaken label", sheet, new Vector3(.250f, .113f, -.019f), "SHAKEN", .061f, Ink);
             Text("Shaken legend", sheet, new Vector3(.047f, .042f, -.017f),
-                "Pour the listed ratio.\nOpen SHAKE. Stay in\ngreen, then serve.\n\nGum\nGin + rum (1:1)", .041f, Ink, TextAnchor.UpperLeft);
+                "Pour bottles or a filled\nglass into the shaker.\nShake in green. Pour into\na glass to serve.\n\nGum  /  Gin + rum (1:1)", .038f, Ink, TextAnchor.UpperLeft);
 
             Text("Ticket and pace note", sheet, new Vector3(0, -.157f, -.017f),
                 "Check the ticket for ice, garnishes and target fill.\nQuick serves, long prep and retries adjust patron pace.", .035f, Ink);

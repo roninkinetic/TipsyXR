@@ -84,6 +84,7 @@ namespace TipsyXR.Gameplay
 
         void Empty(DrinkVessel vessel)
         {
+            if (!vessel.IsLiquidAvailable) return;
             var mix = vessel.Mix;
             if (mix == null || (mix.TotalMl <= .001f && mix.OverflowMl <= .001f && !mix.HasIce &&
                 mix.Garnishes.Count == 0 && mix.ProcessingTags.Count == 0)) return;

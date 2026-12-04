@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using TipsyXR.Domain;
 using TipsyXR.Gameplay;
 using TipsyXR.Interaction;
 using TipsyXR.XR;
@@ -102,9 +103,26 @@ namespace TipsyXR
             if (fillCard.activeSelf != showFill) fillCard.SetActive(showFill);
             if (!showFill) return;
 
-            float fill = Glass.Mix.FillRatio;
+            bool pouringIntoShaker = false, pouring = false, spilling = false, draining = false;
+            PourBottle emptyBottle = null;
+            foreach (var bottle in shelfBottles)
+            {
+                pouringIntoShaker |= bottle.PourTarget && bottle.PourTarget.IsShaker;
+                pouring |= bottle.IsPouring && !bottle.IsDraining;
+                spilling |= bottle.IsSpilling;
+                draining |= bottle.IsDraining;
+                if (bottle.RemainingMl <= .01f && (LeftHand.HeldObject == bottle.Grab || RightHand.HeldObject == bottle.Grab))
+                    emptyBottle ??= bottle;
+            }
+
+            bool shakenTicket = Orders.CurrentRecipe.ProcessingTags.Contains("shaken");
+            bool showShaker = !Orders.IsPractice && shakerVessel && (pouringIntoShaker ||
+                (shakenTicket && shakerVessel.Mix.TotalMl > .01f && !Glass.Mix.ProcessingTags.Contains("shaken")));
+            var mix = showShaker ? shakerVessel.Mix : Glass.Mix;
+            float fill = mix.FillRatio;
             float target = Mathf.Clamp01(Orders.CurrentRecipe.IdealFillRatio);
-            string fillText = $"FILL {Mathf.RoundToInt(fill * 100f)}% / {Mathf.RoundToInt(target * 100f)}%";
+            string label = showShaker ? "SHAKER" : "FILL";
+            string fillText = $"{label} {Mathf.RoundToInt(fill * 100f)}% / {Mathf.RoundToInt(target * 100f)}%";
             if (fillNumbers.text != fillText)
             {
                 fillNumbers.text = fillText;
@@ -119,26 +137,24 @@ namespace TipsyXR
                 targetMark.localPosition = mark;
             }
 
-            bool pouring = false, spilling = false, draining = false;
-            PourBottle emptyBottle = null;
-            foreach (var bottle in shelfBottles)
-            {
-                pouring |= bottle.IsPouring && !bottle.IsDraining;
-                spilling |= bottle.IsSpilling;
-                draining |= bottle.IsDraining;
-                if (bottle.RemainingMl <= .01f && (LeftHand.HeldObject == bottle.Grab || RightHand.HeldObject == bottle.Grab))
-                    emptyBottle ??= bottle;
-            }
-
-            string hint = spilling ? "SPILL / CHECK AIM" : pouring ? "POURING INTO GLASS"
+            string hint = spilling ? "SPILL / CHECK AIM" : pouringIntoShaker ? "POURING INTO SHAKER" : pouring ? "POURING INTO GLASS"
                 : draining ? "TAP DRAINING"
                 : emptyBottle == bloodBottle ? "COLLECT BLOOD" : emptyBottle ? "RESTOCK BOTTLE"
+                : showShaker ? ShakerFillHint(mix, fill >= target - .02f)
+                : shakenTicket && mix.Ingredients.Count >= 2 && !mix.ProcessingTags.Contains("shaken") ? "TIP GLASS INTO SHAKER"
                 : fill >= target - .02f ? "TARGET REACHED" : "TILT GENTLY TO TOP UP";
             if (fillHint.text != hint)
             {
                 fillHint.text = hint;
                 fillHint.color = spilling || emptyBottle ? WarningInk : pouring || fill >= target - .02f ? ReadyInk : Ink;
             }
+        }
+
+        static string ShakerFillHint(DrinkMix mix, bool targetReached)
+        {
+            if (mix.ProcessingTags.Contains("shaken")) return "POUR INTO A GLASS";
+            if (mix.Ingredients.Count < 2) return "ADD ANOTHER INGREDIENT";
+            return targetReached ? "PICK UP AND SHAKE" : "TOP UP OR SHAKE";
         }
 
         bool HandCanServe(XRHand hand) => hand.HeldObject &&
@@ -200,7 +216,9 @@ namespace TipsyXR
             StopPour(RightHand);
             Glass.ClearDrink();
             Glass.Grab.ResetHome();
-            FinishMessage("Glass emptied.");
+            bool resetShaker = shakerVessel && !Orders.IsPractice && HasContents(shakerVessel);
+            if (resetShaker) shakerVessel.ClearDrink();
+            FinishMessage(resetShaker ? "Glass and shaker emptied." : "Glass emptied.");
             SaveCheckpoint();
         }
 

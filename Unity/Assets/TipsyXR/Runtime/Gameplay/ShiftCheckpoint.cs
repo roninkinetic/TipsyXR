@@ -15,6 +15,7 @@ namespace TipsyXR.Gameplay
         public AdaptivePacing.Snapshot Pace;
         public DrinkState Drink;
         public DrinkState[] OtherGlasses;
+        public DrinkState Shaker;
         public Amount[] BottleStock;
         public string PatronId;
         public int RegularPatronIndex, FishPatronIndex;

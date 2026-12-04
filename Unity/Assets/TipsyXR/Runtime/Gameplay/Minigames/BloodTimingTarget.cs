@@ -10,10 +10,16 @@ namespace TipsyXR.Gameplay.Minigames
         const float HitRadius = .024f;
         const float OuterRadius = .065f;
         const float FinalRadius = .012f;
+        const float QualityFalloff = .024f;
+        const float MinimumCollectQuality = .18f;
+        const float CollectionTolerance = QualityFalloff * (1f - MinimumCollectQuality);
+        const float CollectionOuterRadius = HitRadius + CollectionTolerance;
+        const float CollectionInnerRadius = HitRadius - CollectionTolerance;
 
         public float ApproachRadius => Mathf.Lerp(OuterRadius, FinalRadius, age / Duration);
         public float Quality => TimingQuality(ApproachRadius);
-        public bool InTimingWindow => Quality >= .55f;
+        public bool InTimingWindow => age < Duration &&
+            ApproachRadius >= CollectionInnerRadius && ApproachRadius <= CollectionOuterRadius;
 
         Action<BloodTimingTarget> selected;
         LineRenderer approach;
@@ -29,7 +35,11 @@ namespace TipsyXR.Gameplay.Minigames
 
             var collider = gameObject.AddComponent<SphereCollider>();
             collider.isTrigger = true;
-            collider.radius = .038f;
+            collider.radius = CollectionOuterRadius + .004f;
+
+            var collectionRing = MinigameDialArt.MakeLine(transform, "Collection window", ringInk, .0025f, -.004f, 32);
+            collectionRing.loop = true;
+            MinigameDialArt.Arc(collectionRing, 0f, 360f - 360f / collectionRing.positionCount, CollectionOuterRadius);
 
             var hitRing = MinigameDialArt.MakeLine(transform, "Timing circle", ringInk, .003f, -.004f, 32);
             hitRing.loop = true;
@@ -80,6 +90,6 @@ namespace TipsyXR.Gameplay.Minigames
         }
 
         public static float TimingQuality(float radius) =>
-            Mathf.Clamp01(1f - Mathf.Abs(radius - HitRadius) / .016f);
+            Mathf.Clamp01(1f - Mathf.Abs(radius - HitRadius) / QualityFalloff);
     }
 }

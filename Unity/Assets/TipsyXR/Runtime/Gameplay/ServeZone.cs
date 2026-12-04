@@ -16,7 +16,7 @@ namespace TipsyXR.Gameplay
         void OnTriggerEnter(Collider other)
         {
             var vessel = other.GetComponentInParent<DrinkVessel>();
-            if (!vessel) return;
+            if (!vessel || vessel.IsShaker) return;
             inside.TryGetValue(vessel, out int count);
             if (count == 0) vessel.Grab.Dropped += OnDropped;
             inside[vessel] = count + 1;
@@ -54,7 +54,7 @@ namespace TipsyXR.Gameplay
 
         public bool CanServeAtPlacement(DrinkVessel vessel)
         {
-            if (!isActiveAndEnabled || !Orders || Orders.CurrentOrderComplete || !vessel || vessel.Mix.TotalMl <= .1f)
+            if (!isActiveAndEnabled || !Orders || Orders.CurrentOrderComplete || !vessel || vessel.IsShaker || vessel.Mix.TotalMl <= .1f)
                 return false;
             var body = vessel.Grab.Body;
             Vector3 placement = transform.InverseTransformPoint(body.position);

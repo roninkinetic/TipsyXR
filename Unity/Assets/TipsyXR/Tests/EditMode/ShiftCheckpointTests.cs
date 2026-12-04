@@ -39,6 +39,35 @@ namespace TipsyXR.Tests
             Assert.That(restored.FishOrderWaiting, Is.True);
         }
 
+        [Test]
+        public void ShakerContentsRoundTripWithoutReplacingTheActiveGlass()
+        {
+            var glass = new DrinkMix(250f);
+            glass.AddLiquid("gin", 45f);
+            var shaker = new DrinkMix(250f);
+            shaker.AddLiquid("rum", 36f);
+            shaker.AddLiquid("gin", 54f);
+            shaker.AddProcessing("shaken");
+            var saved = new ShiftCheckpoint
+            {
+                Version = ShiftCheckpoint.CurrentVersion,
+                Order = new OrderManager.Snapshot { recipeId = "gum" },
+                Drink = ShiftCheckpoint.DrinkState.Capture(glass),
+                Shaker = ShiftCheckpoint.DrinkState.Capture(shaker)
+            };
+
+            Assert.That(ShiftCheckpoint.TryDecode(JsonUtility.ToJson(saved), out var restored), Is.True);
+            glass.Clear();
+            shaker.Clear();
+            restored.Drink.Restore(glass);
+            restored.Shaker.Restore(shaker);
+            Assert.That(glass.TotalMl, Is.EqualTo(45f));
+            Assert.That(glass.ProcessingTags, Is.Empty);
+            Assert.That(shaker.TotalMl, Is.EqualTo(90f));
+            Assert.That(shaker.Ingredients["rum"], Is.EqualTo(36f));
+            Assert.That(shaker.ProcessingTags, Does.Contain("shaken"));
+        }
+
         [TestCase("")]
         [TestCase("broken save")]
         [TestCase("{\"Order\":{}}")]

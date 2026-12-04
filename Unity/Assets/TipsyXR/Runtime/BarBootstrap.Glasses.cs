@@ -74,7 +74,7 @@ namespace TipsyXR
 
         void SelectGlass(DrinkVessel vessel)
         {
-            if (vessel == Glass || (Orders && Orders.IsPractice)) return;
+            if (!vessel || vessel.IsShaker || vessel == Glass || (Orders && Orders.IsPractice)) return;
             Glass = vessel;
             if (patronTutorial) patronTutorial.UseGlass(vessel);
         }
@@ -117,7 +117,7 @@ namespace TipsyXR
         void OnGlassDrained(DrinkVessel vessel)
         {
             if (vessel == activityGlass) CancelActivity();
-            FinishMessage("Drink emptied in the sink.");
+            FinishMessage(vessel.IsShaker ? "Shaker emptied in the sink." : "Drink emptied in the sink.");
             SaveCheckpoint();
         }
 

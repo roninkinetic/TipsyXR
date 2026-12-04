@@ -32,6 +32,7 @@ namespace TipsyXR.Presentation
         Material material;
         MeshRenderer rendererForArt;
         MaterialPropertyBlock artProperties;
+        PropGuidanceGlow guidanceGlow;
         DrinkVessel vessel;
         Vector4[] liquidLayers;
         float shownFill = -1f;
@@ -95,6 +96,27 @@ namespace TipsyXR.Presentation
             prop.UpdateFill();
             prop.FaceViewer();
             return true;
+        }
+
+        internal static PixelProp CreateGuidanceIcon(Transform parent, Camera viewer, string artPath, float height)
+        {
+            var texture = Resources.Load<Texture2D>(ArtRoot + artPath);
+            if (!texture) return null;
+            Rect visible = PixelPresentation.VisibleRect(texture);
+            var crop = new RectInt(Mathf.RoundToInt(visible.x), Mathf.RoundToInt(visible.y),
+                Mathf.RoundToInt(visible.width), Mathf.RoundToInt(visible.height));
+            float width = height * crop.width / crop.height;
+            var icon = Create(parent, viewer, texture, crop, width, height, Vector3.zero, "Original guidance icon");
+            if (icon) icon.FaceViewer();
+            return icon;
+        }
+
+        internal void SetGuidanceGlow(Color color)
+        {
+            if (!guidanceGlow && color.a > 0f)
+                guidanceGlow = PropGuidanceGlow.Attach(transform, quad.bounds, artProperties.GetTexture(ArtTextureId),
+                    artProperties.GetVector(ArtRectId));
+            if (guidanceGlow) guidanceGlow.Show(color);
         }
 
         static PixelProp Create(Transform body, Camera camera, Texture2D texture, RectInt crop,

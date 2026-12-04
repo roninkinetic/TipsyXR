@@ -103,6 +103,7 @@ namespace TipsyXR
             Modes.Configure(HeadCamera, arCamera, shell.gameObject, BarRoot);
             BuildOnboarding(BarRoot);
             BuildActivityStation(prepStation);
+            RestoreShaker();
             BuildMenu(BarRoot);
             BuildGameMenu();
             if (ControllerMode) gameObject.AddComponent<HandMenuButton>().Configure(LeftHand, RightHand, HeadCamera, ToggleGameMenu);
@@ -365,6 +366,7 @@ namespace TipsyXR
             CancelActivity();
             ReleaseHands();
             foreach (var vessel in glasses) vessel.ClearDrink();
+            if (shakerVessel && !Orders.IsPractice) shakerVessel.ClearDrink();
             ReturnPropsHome();
             RefillHouseBottles();
         }

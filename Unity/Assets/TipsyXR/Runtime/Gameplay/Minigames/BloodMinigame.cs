@@ -14,7 +14,7 @@ namespace TipsyXR.Gameplay.Minigames
         const float FirstSpawn = .45f;
         const float SpawnInterval = .57f;
         const float FeedbackSeconds = .85f;
-        const string TimingHint = "Hit when the rings meet";
+        const string TimingHint = "Collect when the moving ring is gold";
 
         static readonly Vector2[] TargetSlots =
         {
@@ -134,7 +134,7 @@ namespace TipsyXR.Gameplay.Minigames
             if (index < 0) return;
 
             float quality = target.Quality;
-            if (quality >= .18f)
+            if (target.InTimingWindow)
             {
                 float amount = Mathf.Round(MaximumCellMl * quality);
                 EarnedMl += amount;

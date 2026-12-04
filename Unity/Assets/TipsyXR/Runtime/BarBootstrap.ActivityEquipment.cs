@@ -8,6 +8,7 @@ namespace TipsyXR
         static readonly Vector3 KnifeHome = new(-.365f, .955f, .486f);
         static readonly Vector3 IceShaverHome = new(-.356f, .955f, .854f);
         static readonly Vector3 FishingRodHome = new(-.985f, 1.116f, .540f);
+        GameObject shakerRouteCard;
 
         void BuildActivityEquipment(Transform root)
         {
@@ -19,6 +20,14 @@ namespace TipsyXR
             shakerLabel.localRotation = Quaternion.Euler(58f, 0f, 0f);
             Card(shakerLabel, "Shaker label paper", new Vector2(.124f, .038f), wheat, .003f);
             Text("Shaker label", shakerLabel, new Vector3(0f, 0f, -.011f), "SHAKER", .023f, Ink);
+
+            var shakerGuide = Child("Shaker pour routes", fixtures);
+            shakerGuide.localPosition = new Vector3(.119f, 1.777f, .920f);
+            shakerRouteCard = shakerGuide.gameObject;
+            Card(shakerGuide, "Shaker route paper", new Vector2(.478f, .171f), cream, .006f);
+            Text("Shaker route title", shakerGuide, new Vector3(0f, .052f, -.018f), "SHAKEN DRINKS", .030f, Ink);
+            Text("Shaker route steps", shakerGuide, new Vector3(0f, -.019f, -.018f),
+                "Pour bottles straight into the shaker,\nor pour a mixed glass into it.\nShake in green, then pour into a glass.", .025f, Ink);
 
             Shape("Knife handle rest", PrimitiveType.Cube, fixtures, KnifeHome + new Vector3(-.082f, -.018f, 0f),
                 new Vector3(.104f, .011f, .047f), dark, false);
