@@ -18,7 +18,7 @@ namespace TipsyXR.Interaction
         public XRHand Owner { get; private set; }
         public bool IsHeld => Owner != null;
         public bool AllowRemoteGrab;
-        internal bool UseBottleGrip { get; set; }
+        internal bool UseDrinkGrip { get; set; }
         public float MaximumThrowSpeed = 3f;
         public float MaximumAngularSpeed = 10f;
         public event Action<Grabbable> Acquired;
@@ -27,15 +27,16 @@ namespace TipsyXR.Interaction
 
         Vector3 homePosition, grabOffset;
         Quaternion homeRotation, grabRotation;
-        Vector3 gripPosition;
+        Vector3 gripPosition, filteredHandPosition;
         Quaternion gripRotation, filteredHandRotation;
+        (Pose pose, Vector3 velocity, Vector3 angularVelocity)? pendingDrinkRelease;
         Transform homeParent;
         Func<Pose, Pose> heldPoseConstraint;
         RestingSurfacePlacement restingSurfaces;
         BoxCollider restingFootprint;
         bool previousKinematic, previousGravity;
         CollisionDetectionMode previousCollisionMode;
-        bool hasHome, hasGripPose, parked, trackedBottleGrip;
+        bool hasHome, hasGripPose, parked, trackedDrinkGrip;
 
         void Awake() { cachedBody = GetComponent<Rigidbody>(); }
         void Start() { if (!hasHome) CaptureHome(); }
@@ -75,7 +76,9 @@ namespace TipsyXR.Interaction
         {
             if (!isActiveAndEnabled || hand == null || Owner != null || (fromDistance && !AllowRemoteGrab)) return false;
             Owner = hand;
-            trackedBottleGrip = UseBottleGrip && !hand.IsSimulated;
+            trackedDrinkGrip = UseDrinkGrip && !hand.IsSimulated;
+            pendingDrinkRelease = null;
+            filteredHandPosition = hand.transform.position;
             filteredHandRotation = hand.transform.rotation;
             // A placement may have moved the body before the next interpolation update.
             Vector3 position = parked ? Body.position : transform.position;
@@ -121,23 +124,38 @@ namespace TipsyXR.Interaction
             return heldPoseConstraint != null ? heldPoseConstraint(pose) : pose;
         }
 
-        internal void UpdateTrackedGrip(float deltaTime)
+        internal void UpdateTrackedGrip(float deltaTime, bool pinched, Vector3 velocity, Vector3 angularVelocity)
         {
-            if (trackedBottleGrip)
-                filteredHandRotation = Quaternion.Slerp(filteredHandRotation, Owner.transform.rotation,
-                    1f - Mathf.Exp(-deltaTime / .025f));
+            if (!trackedDrinkGrip) return;
+            if (pinched) pendingDrinkRelease = null;
+            if (pendingDrinkRelease.HasValue) return;
+
+            Transform hand = Owner.transform;
+            // Damp small tracking corrections more than deliberate hand and wrist movements.
+            float positionChange = Vector3.Distance(filteredHandPosition, hand.position);
+            float rotationChange = Quaternion.Angle(filteredHandRotation, hand.rotation);
+            float positionTime = Mathf.Lerp(.031f, .011f, Mathf.InverseLerp(.006f, .055f, positionChange));
+            float rotationTime = Mathf.Lerp(.029f, .013f, Mathf.InverseLerp(4f, 28f, rotationChange));
+            filteredHandPosition = Vector3.Lerp(filteredHandPosition, hand.position, 1f - Mathf.Exp(-deltaTime / positionTime));
+            filteredHandRotation = Quaternion.Slerp(filteredHandRotation, hand.rotation, 1f - Mathf.Exp(-deltaTime / rotationTime));
+
+            // Hold the prop at the opening pose while the hand confirms the gesture.
+            if (!pinched) pendingDrinkRelease = (GetHeldBodyPose(), velocity, angularVelocity);
         }
 
+        internal void CancelTrackedRelease() => pendingDrinkRelease = null;
+
         public Quaternion GetTrackedRotation() => Owner
-            ? (trackedBottleGrip ? filteredHandRotation : Owner.transform.rotation) * grabRotation
+            ? (pendingDrinkRelease.HasValue ? pendingDrinkRelease.Value.pose.rotation :
+                (trackedDrinkGrip ? filteredHandRotation : Owner.transform.rotation) * grabRotation)
             : transform.rotation;
 
         public Vector3 GetTrackedPoint(Vector3 localPoint)
         {
             if (!Owner) return transform.TransformPoint(localPoint);
             var hand = Owner.transform;
-            Vector3 origin = trackedBottleGrip
-                ? hand.position + filteredHandRotation * Vector3.Scale(grabOffset, hand.lossyScale)
+            Vector3 origin = pendingDrinkRelease.HasValue ? pendingDrinkRelease.Value.pose.position : trackedDrinkGrip
+                ? filteredHandPosition + filteredHandRotation * Vector3.Scale(grabOffset, hand.lossyScale)
                 : hand.TransformPoint(grabOffset);
             return origin + GetTrackedRotation() * Vector3.Scale(localPoint, transform.lossyScale);
         }
@@ -145,6 +163,12 @@ namespace TipsyXR.Interaction
         public void Release(Vector3 velocity, Vector3 angularVelocity) => Release(velocity, angularVelocity, false);
 
         public void Drop(Vector3 velocity, Vector3 angularVelocity) => Release(velocity, angularVelocity, true);
+
+        internal void DropFromTrackedGrip(Vector3 velocity, Vector3 angularVelocity)
+        {
+            if (pendingDrinkRelease is { } release) Drop(release.velocity, release.angularVelocity);
+            else Drop(velocity, angularVelocity);
+        }
 
         void Release(Vector3 velocity, Vector3 angularVelocity, bool drop)
         {
@@ -159,6 +183,7 @@ namespace TipsyXR.Interaction
             }
             var oldOwner = Owner;
             Owner = null;
+            pendingDrinkRelease = null;
             oldOwner.Detach(this);
             RestoreBodySettings();
             if (!Body.isKinematic)
@@ -194,7 +219,11 @@ namespace TipsyXR.Interaction
             RestOnSurface();
         }
 
-        void OnCollisionEnter(Collision collision)
+        void OnCollisionEnter(Collision collision) => RestOnContact(collision);
+
+        void OnCollisionStay(Collision collision) => RestOnContact(collision);
+
+        void RestOnContact(Collision collision)
         {
             if (IsHeld || parked || restingSurfaces == null || !restingSurfaces.IsSurface(collision.collider)) return;
             for (int i = 0; i < collision.contactCount; i++)

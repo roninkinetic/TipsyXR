@@ -7,6 +7,8 @@ namespace TipsyXR.Gameplay
     [RequireComponent(typeof(Grabbable))]
     public sealed class DrinkVessel : MonoBehaviour
     {
+        const float MouthEntryTolerance = .02f;
+
         public float CapacityMl = 250f;
         public string GlassType = "shot";
         public Transform Mouth;
@@ -42,12 +44,34 @@ namespace TipsyXR.Gameplay
 
         public float ReceivePour(string ingredient, float amountMl, Vector3 spoutPosition, Vector3 impactPosition)
         {
+            TryReceivePour(ingredient, amountMl, spoutPosition, impactPosition, out float accepted, out _);
+            return accepted;
+        }
+
+        internal bool TryReceivePour(string ingredient, float amountMl, Vector3 spoutPosition, Vector3 impactPosition,
+            out float accepted, out Vector3 entry)
+        {
+            accepted = 0f;
+            entry = impactPosition;
             var rim = Mouth ? Mouth.position : transform.position + transform.up * .15f;
-            if (Vector3.Dot(transform.up, Vector3.up) < .6f) return 0f;
-            if (spoutPosition.y < rim.y - .02f) return 0f;
-            if (Vector3.ProjectOnPlane(impactPosition - rim, Vector3.up).sqrMagnitude > MouthRadius * MouthRadius)
-                return 0f;
-            return Mix.AddLiquid(ingredient, amountMl);
+            Vector3 up = transform.up;
+            if (Vector3.Dot(up, Vector3.up) < .6f) return false;
+
+            // The collider finds the cup. The stream must also cross its angled opening.
+            Vector3 path = impactPosition - spoutPosition;
+            float pathLength = path.magnitude;
+            if (pathLength < .0001f) return false;
+            Vector3 direction = path / pathLength;
+            float incidence = Vector3.Dot(direction, up);
+            if (incidence >= -.0001f) return false;
+            float distanceToRim = Vector3.Dot(rim - spoutPosition, up) / incidence;
+            if (distanceToRim < -MouthEntryTolerance || distanceToRim > pathLength + MouthEntryTolerance) return false;
+            Vector3 crossing = spoutPosition + direction * distanceToRim;
+            if ((crossing - rim).sqrMagnitude > MouthRadius * MouthRadius) return false;
+
+            if (distanceToRim > 0f) entry = crossing;
+            accepted = Mix.AddLiquid(ingredient, amountMl);
+            return true;
         }
 
         public void ClearDrink() { Mix.Clear(); UpdateVisual(); }

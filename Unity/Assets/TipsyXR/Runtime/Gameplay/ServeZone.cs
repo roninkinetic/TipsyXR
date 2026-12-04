@@ -29,14 +29,14 @@ namespace TipsyXR.Gameplay
             {
                 vessel.Grab.Dropped -= OnDropped;
                 inside.Remove(vessel);
-                dropped.Remove(vessel);
             }
             else inside[vessel] = count - 1;
         }
 
-        void OnDropped(Grabbable item)
+        void OnDropped(Grabbable item) => NotifyGlassReleased(item.GetComponent<DrinkVessel>());
+
+        internal void NotifyGlassReleased(DrinkVessel vessel)
         {
-            var vessel = item.GetComponent<DrinkVessel>();
             if (CanServeAtPlacement(vessel)) dropped.Add(vessel);
         }
 
@@ -47,18 +47,26 @@ namespace TipsyXR.Gameplay
             candidates.AddRange(dropped);
             dropped.Clear();
             foreach (var vessel in candidates)
-                if (CanServeAtPlacement(vessel) && !vessel.Grab.IsHeld) Orders.Submit(vessel);
+                if (Orders && !Orders.CurrentOrderComplete && vessel && !vessel.Grab.IsHeld && vessel.Mix.TotalMl > .1f)
+                    Orders.Submit(vessel);
             candidates.Clear();
         }
 
         public bool CanServeAtPlacement(DrinkVessel vessel)
         {
-            if (!Orders || Orders.CurrentOrderComplete || !vessel || !inside.ContainsKey(vessel) || vessel.Mix.TotalMl <= .1f)
+            if (!isActiveAndEnabled || !Orders || Orders.CurrentOrderComplete || !vessel || vessel.Mix.TotalMl <= .1f)
                 return false;
             var body = vessel.Grab.Body;
             Vector3 placement = transform.InverseTransformPoint(body.position);
-            return Mathf.Abs(placement.x) <= .55f && Mathf.Abs(placement.z) <= .55f
-                && Vector3.Dot(body.rotation * Vector3.up, transform.up) >= .72f;
+            if (Mathf.Abs(placement.x) > .55f || Mathf.Abs(placement.z) > .55f ||
+                Vector3.Dot(body.rotation * Vector3.up, transform.up) < .72f ||
+                !vessel.TryGetComponent<Collider>(out var glassCollider) ||
+                !TryGetComponent<Collider>(out var servingCollider)) return false;
+
+            // The hand can release between physics steps. Test the body pose
+            // against the coaster instead of relying on a previous trigger event.
+            return Physics.ComputePenetration(servingCollider, transform.position, transform.rotation,
+                glassCollider, body.position, body.rotation, out _, out _);
         }
 
         void OnDisable()

@@ -196,7 +196,7 @@ namespace TipsyXR
             collider.size = new Vector3(.086f, .28f, .086f);
             var grab = bottle.gameObject.AddComponent<Grabbable>();
             grab.AllowRemoteGrab = true;
-            grab.UseBottleGrip = true;
+            grab.UseDrinkGrip = true;
             stationProps.Add(grab);
             grab.Body.mass = .4f;
             grab.Body.centerOfMass = new Vector3(0, -.05f, 0);

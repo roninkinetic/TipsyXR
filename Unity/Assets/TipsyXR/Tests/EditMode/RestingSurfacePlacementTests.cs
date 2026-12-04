@@ -75,6 +75,35 @@ namespace TipsyXR.Tests
             AssertBottomOnSurface(glassCollider, expectedTop);
         }
 
+        [TestCase(.898f, .447f, true)]
+        [TestCase(.909f, .454f, true)]
+        [TestCase(.927f, 0f, false)]
+        [TestCase(.917f, .468f, false)]
+        public void GlassNearTheShelfCornerClampsOnlyWithinPlacementReach(float x, float z, bool shouldPark)
+        {
+            BoxCollider shelf = Surface("Shelf", top: 1.2f);
+            var glass = Prop(CreatePlacement(shelf), out var glassCollider);
+            XRHand hand = Hold(glass);
+            var releasePosition = new Vector3(x, 1.39f, z);
+            hand.SetSimulationPose(releasePosition, Quaternion.Euler(0f, 45f, 0f), grip: false, trigger: false);
+
+            hand.DropHeld(throwObject: false);
+            Physics.SyncTransforms();
+
+            Assert.That(glass.Body.isKinematic, Is.EqualTo(shouldPark));
+            if (shouldPark)
+            {
+                AssertBottomOnSurface(glassCollider, shelf.bounds.max.y);
+                Assert.That(glassCollider.bounds.max.x, Is.EqualTo(shelf.bounds.max.x).Within(.001f));
+                Assert.That(glassCollider.bounds.max.z, Is.EqualTo(shelf.bounds.max.z).Within(.001f));
+            }
+            else
+            {
+                Assert.That(glass.Body.useGravity, Is.True);
+                Assert.That(Vector3.Distance(glass.Body.position, releasePosition), Is.LessThan(.0001f));
+            }
+        }
+
         [Test]
         public void PlacingASecondGlassLeavesTheFirstParkedAndKeepsTheirFootprintsApart()
         {
@@ -97,6 +126,42 @@ namespace TipsyXR.Tests
             Assert.That(first.Body.position, Is.EqualTo(parkedPosition));
             Assert.That(firstFootprint.bounds.Intersects(secondFootprint.bounds), Is.False);
             AssertBottomOnSurface(secondFootprint, .9f);
+        }
+
+        [Test]
+        public void CrowdedSurfaceUsesAnOpenDiagonalWithoutDisturbingOtherGlasses()
+        {
+            const float spacing = .126f;
+            BoxCollider counter = Surface("Counter", top: .9f);
+            var placement = CreatePlacement(counter);
+            var center = Vector3.up * 1.08f;
+            var offsets = new[] { Vector3.zero, Vector3.left, Vector3.right, Vector3.back, Vector3.forward };
+            var occupied = new List<(Grabbable glass, BoxCollider footprint, Vector3 position)>();
+            foreach (Vector3 offset in offsets)
+            {
+                var glass = Prop(placement, out var footprint);
+                XRHand hand = Hold(glass);
+                hand.SetSimulationPose(center + offset * spacing, Quaternion.identity, grip: false, trigger: false);
+                hand.DropHeld(throwObject: false);
+                Assert.That(glass.Body.isKinematic, Is.True);
+                occupied.Add((glass, footprint, glass.Body.position));
+            }
+
+            var newcomer = Prop(placement, out var newFootprint);
+            XRHand newcomerHand = Hold(newcomer);
+            newcomerHand.SetSimulationPose(center, Quaternion.identity, grip: false, trigger: false);
+            newcomerHand.DropHeld(throwObject: false);
+            Physics.SyncTransforms();
+
+            Assert.That(newcomer.Body.isKinematic, Is.True);
+            Assert.That(Mathf.Abs(newcomer.Body.position.x), Is.EqualTo(spacing).Within(.001f));
+            Assert.That(Mathf.Abs(newcomer.Body.position.z), Is.EqualTo(spacing).Within(.001f));
+            AssertBottomOnSurface(newFootprint, counter.bounds.max.y);
+            foreach (var prop in occupied)
+            {
+                Assert.That(prop.glass.Body.position, Is.EqualTo(prop.position));
+                Assert.That(prop.footprint.bounds.Intersects(newFootprint.bounds), Is.False);
+            }
         }
 
         [TestCase(1.4f, 1.08f)]

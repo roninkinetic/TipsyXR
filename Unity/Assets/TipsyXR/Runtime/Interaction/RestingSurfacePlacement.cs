@@ -7,9 +7,13 @@ namespace TipsyXR.Interaction
     {
         const float MaximumDrop = .26f;
         const float BelowSurfaceTolerance = .07f;
-        const float EdgeTolerance = .045f;
+        const float OutsideEdgeTolerance = .020f;
         const float Clearances = .002f;
-        static readonly Vector2[] NearbyOffsets = { Vector2.zero, Vector2.left, Vector2.right, Vector2.down, Vector2.up };
+        static readonly Vector2[] NearbyOffsets =
+        {
+            Vector2.zero, Vector2.left, Vector2.right, Vector2.down, Vector2.up,
+            new Vector2(-1f, -1f), new Vector2(-1f, 1f), new Vector2(1f, -1f), new Vector2(1f, 1f),
+        };
 
         readonly List<BoxCollider> surfaces = new();
         readonly Dictionary<Grabbable, BoxCollider> props = new();
@@ -48,8 +52,11 @@ namespace TipsyXR.Interaction
                 Vector2 limits = new Vector2(edges.x - insetX, edges.z - insetZ);
                 if (limits.x < 0f || limits.y < 0f) continue;
                 var origin = new Vector2(meters.x, meters.z);
+                Vector2 surfaceEdge = ClampToSurface(origin, new Vector2(edges.x, edges.z));
+                if ((surfaceEdge - origin).sqrMagnitude > OutsideEdgeTolerance * OutsideEdgeTolerance) continue;
+
+                // Keep the upright footprint on the support once the release is close enough to its actual edge.
                 Vector2 clamped = ClampToSurface(origin, limits);
-                if ((clamped - origin).sqrMagnitude > EdgeTolerance * EdgeTolerance) continue;
 
                 foreach (Vector2 direction in NearbyOffsets)
                 {

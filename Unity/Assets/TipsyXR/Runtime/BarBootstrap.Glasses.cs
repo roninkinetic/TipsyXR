@@ -47,6 +47,7 @@ namespace TipsyXR
             collider.size = new Vector3(.116f, .20f, .116f);
             var grab = item.gameObject.AddComponent<Grabbable>();
             grab.AllowRemoteGrab = true;
+            grab.UseDrinkGrip = true;
             grab.Body.mass = .25f;
             grab.Body.interpolation = RigidbodyInterpolation.Interpolate;
             grab.Body.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
@@ -65,6 +66,7 @@ namespace TipsyXR
             grab.Acquired += itemGrab => SelectGlass(vessel);
             grab.Acquired += UpdateStationContacts;
             grab.Released += UpdateStationContacts;
+            grab.Dropped += OnGlassDropped;
             UpdateStationContacts(grab);
             audio.WatchGlass(grab);
             return vessel;

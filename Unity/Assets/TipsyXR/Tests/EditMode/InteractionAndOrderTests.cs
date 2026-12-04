@@ -9,6 +9,7 @@ namespace TipsyXR.Tests
 {
     public sealed class InteractionAndOrderTests
     {
+        const BindingFlags InstanceMember = BindingFlags.Instance | BindingFlags.NonPublic;
         readonly List<GameObject> created = new List<GameObject>();
 
         GameObject Create(string name)
@@ -27,6 +28,13 @@ namespace TipsyXR.Tests
             vessel.Grab.CaptureHome();
             return vessel;
         }
+
+        static void EnableDrinkGrip(Grabbable drink) =>
+            typeof(Grabbable).GetProperty("UseDrinkGrip", InstanceMember).SetValue(drink, true);
+
+        static void SampleTrackedGrip(Grabbable drink, bool pinched, Vector3 velocity = default) =>
+            typeof(Grabbable).GetMethod("UpdateTrackedGrip", InstanceMember)
+                .Invoke(drink, new object[] { .014f, pinched, velocity, Vector3.zero });
 
         OrderManager CreateOrders()
         {
@@ -58,13 +66,13 @@ namespace TipsyXR.Tests
         }
 
         [Test]
-        public void BottleGripWaitsForAConfirmedOpening()
+        public void DrinkGripWaitsForAConfirmedOpening()
         {
-            var confirm = typeof(XRHand).GetMethod("ConfirmBottleGrip", BindingFlags.Static | BindingFlags.NonPublic);
+            var confirm = typeof(XRHand).GetMethod("ConfirmDrinkGrip", BindingFlags.Static | BindingFlags.NonPublic);
             float openSince = -1f;
-            bool Check(bool pinched, bool bottle, float time)
+            bool Check(bool pinched, bool drink, float time)
             {
-                object[] args = { pinched, bottle, time, openSince };
+                object[] args = { pinched, drink, time, openSince };
                 bool held = (bool)confirm.Invoke(null, args);
                 openSince = (float)args[3];
                 return held;
@@ -97,17 +105,17 @@ namespace TipsyXR.Tests
             Assert.That(hand.HeldObject, Is.SameAs(atPinch));
         }
 
-        [Test]
-        public void BottleAimAssistCanReachSpriteEdgeAndRespectsASolidDivider()
+        [TestCase(.062f, .086f)]
+        [TestCase(.088f, .116f)]
+        public void DrinkAimAssistCanReachSpriteEdgeAndRespectsASolidDivider(float sideOffset, float width)
         {
-            var hand = Create("Bottle reach hand").AddComponent<XRHand>();
+            var hand = Create("Drink reach hand").AddComponent<XRHand>();
             hand.transform.position = new Vector3(42f, 6f, 35f);
-            var bottle = Create("Bottle").AddComponent<Grabbable>();
-            bottle.transform.position = hand.transform.position + new Vector3(.062f, 0f, 1f);
-            bottle.gameObject.AddComponent<BoxCollider>().size = new Vector3(.086f, .28f, .086f);
-            bottle.AllowRemoteGrab = true;
-            typeof(Grabbable).GetProperty("UseBottleGrip", BindingFlags.Instance | BindingFlags.NonPublic)
-                .SetValue(bottle, true);
+            var drink = Create("Drink").AddComponent<Grabbable>();
+            drink.transform.position = hand.transform.position + new Vector3(sideOffset, 0f, 1f);
+            drink.gameObject.AddComponent<BoxCollider>().size = new Vector3(width, .28f, width);
+            drink.AllowRemoteGrab = true;
+            EnableDrinkGrip(drink);
             var divider = Create("Divider").AddComponent<BoxCollider>();
             divider.transform.position = hand.transform.position + Vector3.forward * .6f;
             divider.size = new Vector3(.4f, .4f, .06f);
@@ -117,7 +125,7 @@ namespace TipsyXR.Tests
             divider.enabled = false;
             Physics.SyncTransforms();
             Assert.That(hand.TryGrabRemote(), Is.True);
-            Assert.That(hand.HeldObject, Is.SameAs(bottle));
+            Assert.That(hand.HeldObject, Is.SameAs(drink));
         }
 
         [Test]
@@ -125,21 +133,77 @@ namespace TipsyXR.Tests
         {
             var hand = Create("Tracked hand").AddComponent<XRHand>();
             var bottle = Create("Tracked bottle").AddComponent<Grabbable>();
-            typeof(Grabbable).GetProperty("UseBottleGrip", BindingFlags.Instance | BindingFlags.NonPublic)
-                .SetValue(bottle, true);
-            var update = typeof(Grabbable).GetMethod("UpdateTrackedGrip", BindingFlags.Instance | BindingFlags.NonPublic);
+            EnableDrinkGrip(bottle);
             Assert.That(hand.TryGrab(bottle), Is.True);
 
             var tilt = Quaternion.Euler(128f, 0f, 0f);
             hand.transform.rotation = tilt;
-            update.Invoke(bottle, new object[] { .014f });
+            SampleTrackedGrip(bottle, true);
             Assert.That(Quaternion.Angle(Quaternion.identity, bottle.GetTrackedRotation()), Is.InRange(20f, 90f));
-            for (int i = 0; i < 8; i++) update.Invoke(bottle, new object[] { .014f });
+            for (int i = 0; i < 8; i++) SampleTrackedGrip(bottle, true);
             Assert.That(Quaternion.Angle(tilt, bottle.GetTrackedRotation()), Is.LessThan(1f));
 
             hand.transform.rotation = Quaternion.identity;
-            for (int i = 0; i < 9; i++) update.Invoke(bottle, new object[] { .014f });
+            for (int i = 0; i < 9; i++) SampleTrackedGrip(bottle, true);
             Assert.That(Quaternion.Angle(Quaternion.identity, bottle.GetTrackedRotation()), Is.LessThan(1f));
+        }
+
+        [Test]
+        public void TrackedGlassKeepsNearGripOffsetAndFollowsAQuickReach()
+        {
+            var hand = Create("Tracked hand").AddComponent<XRHand>();
+            var glass = CreateVessel().Grab;
+            var initialPosition = new Vector3(.04f, .01f, .05f);
+            glass.transform.position = initialPosition;
+            EnableDrinkGrip(glass);
+            Assert.That(hand.TryGrab(glass), Is.True);
+            Assert.That(glass.GetTrackedPoint(Vector3.zero), Is.EqualTo(initialPosition));
+
+            hand.transform.position = Vector3.right * .004f;
+            SampleTrackedGrip(glass, true);
+            float jitter = glass.GetTrackedPoint(Vector3.zero).x - initialPosition.x;
+            Assert.That(jitter, Is.InRange(.0005f, .003f));
+
+            hand.transform.position = Vector3.right * .20f;
+            for (int i = 0; i < 3; i++) SampleTrackedGrip(glass, true);
+            Assert.That(glass.GetTrackedPoint(Vector3.zero).x - initialPosition.x, Is.GreaterThan(.18f));
+        }
+
+        [Test]
+        public void TrackedGlassReleaseUsesFirstOpeningPoseAndIgnoresAnOpeningThatClosesAgain()
+        {
+            var hand = Create("Tracked hand").AddComponent<XRHand>();
+            var glass = CreateVessel().Grab;
+            EnableDrinkGrip(glass);
+            Assert.That(hand.TryGrab(glass), Is.True);
+            hand.transform.position = Vector3.right * .12f;
+            SampleTrackedGrip(glass, false);
+            var abandonedOpening = glass.GetTrackedPoint(Vector3.zero);
+            hand.transform.position = Vector3.right * .34f;
+            SampleTrackedGrip(glass, true);
+            Assert.That(Vector3.Distance(glass.GetTrackedPoint(Vector3.zero), abandonedOpening), Is.GreaterThan(.1f));
+
+            hand.transform.SetPositionAndRotation(Vector3.right * .43f, Quaternion.Euler(15f, 0f, 0f));
+            var openingVelocity = new Vector3(.25f, 0f, 0f);
+            SampleTrackedGrip(glass, false, openingVelocity);
+            var releasePosition = glass.GetTrackedPoint(Vector3.zero);
+            var releaseRotation = glass.GetTrackedRotation();
+            hand.transform.SetPositionAndRotation(Vector3.right * .64f, Quaternion.Euler(70f, 0f, 0f));
+            SampleTrackedGrip(glass, false);
+            Assert.That(glass.GetTrackedPoint(Vector3.zero), Is.EqualTo(releasePosition));
+            int drops = 0;
+            glass.Dropped += item =>
+            {
+                drops++;
+                Assert.That(Vector3.Distance(item.Body.position, releasePosition), Is.LessThan(.001f));
+                Assert.That(Quaternion.Angle(item.Body.rotation, releaseRotation), Is.LessThan(.01f));
+                Assert.That(item.Body.linearVelocity, Is.EqualTo(openingVelocity));
+            };
+            typeof(Grabbable).GetMethod("DropFromTrackedGrip", InstanceMember)
+                .Invoke(glass, new object[] { Vector3.right, Vector3.zero });
+
+            Assert.That(drops, Is.EqualTo(1));
+            Assert.That(hand.HeldObject, Is.Null);
         }
 
         [Test]
@@ -514,6 +578,22 @@ namespace TipsyXR.Tests
         }
 
         [Test]
+        public void BottleStartsWithADribbleAndKeepsItsFullPourAtSteepTilt()
+        {
+            var tiltFlow = typeof(PourBottle).GetMethod("TiltFlow", BindingFlags.Static | BindingFlags.NonPublic);
+            Assert.That(tiltFlow, Is.Not.Null);
+            float At(float angle) => (float)tiltFlow.Invoke(null, new object[] { angle, 100f });
+
+            Assert.That(At(99f), Is.Zero);
+            Assert.That(At(100f), Is.Zero);
+            Assert.That(At(101f), Is.InRange(.001f, .025f));
+            Assert.That(At(104f), Is.GreaterThan(At(101f)).And.LessThan(At(109f)));
+            Assert.That(At(109f), Is.EqualTo(.40f).Within(.001f));
+            Assert.That(At(145f), Is.EqualTo(1f));
+            Assert.That(At(170f), Is.EqualTo(1f));
+        }
+
+        [Test]
         public void PourReceiverRequiresUprightCupAndSpoutAboveMouthWithinRim()
         {
             var cup = CreateVessel();
@@ -531,6 +611,21 @@ namespace TipsyXR.Tests
             cup.transform.rotation = Quaternion.Euler(0f, 0f, 90f);
             Assert.That(cup.ReceivePour("gin", 10f, mouth.position + Vector3.up * .3f, mouth.position), Is.Zero,
                 "A sideways cup cannot retain incoming liquid.");
+            Assert.That(cup.Mix.TotalMl, Is.EqualTo(10f));
+        }
+
+        [Test]
+        public void TiltedPourReceiverChecksWhereTheStreamCrossesItsRim()
+        {
+            var cup = CreateVessel();
+            cup.transform.rotation = Quaternion.Euler(0f, 0f, 40f);
+            Vector3 rim = cup.transform.position + cup.transform.up * .15f;
+            Vector3 inside = rim + Vector3.right * (cup.MouthRadius * .6f);
+            Vector3 outside = rim + Vector3.right * (cup.MouthRadius * .9f);
+
+            Assert.That(cup.ReceivePour("gin", 10f, inside + Vector3.up * .3f, inside - Vector3.up * .08f), Is.EqualTo(10f));
+            Assert.That(cup.ReceivePour("gin", 10f, outside + Vector3.up * .3f, outside - Vector3.up * .08f), Is.Zero,
+                "The apparent position is inside a horizontal circle but outside the tilted rim.");
             Assert.That(cup.Mix.TotalMl, Is.EqualTo(10f));
         }
 

@@ -67,10 +67,12 @@ namespace TipsyXR.Gameplay
             nearby.Clear();
         }
 
-        void OnDropped(Grabbable item)
+        void OnDropped(Grabbable item) => NotifyGlassReleased(item.GetComponent<DrinkVessel>());
+
+        internal void NotifyGlassReleased(DrinkVessel vessel)
         {
-            var vessel = item.GetComponent<DrinkVessel>();
-            if (vessel && IsOverBasin(transform.InverseTransformPoint(item.Body.position))) Empty(vessel);
+            if (isActiveAndEnabled && vessel && IsOverBasin(transform.InverseTransformPoint(vessel.Grab.Body.position)))
+                Empty(vessel);
         }
 
         internal static bool IsTipped(Grabbable glass, Transform sink) => glass && glass.IsHeld &&

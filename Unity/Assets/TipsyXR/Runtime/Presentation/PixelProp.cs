@@ -13,7 +13,7 @@ namespace TipsyXR.Presentation
     {
         const string ArtRoot = "Upstream/Pixel/";
         const int MaximumLiquidLayers = 8;
-        const float BottleRollSpeed = 540f;
+        const float RollSpeed = 540f;
         static readonly int ArtTextureId = Shader.PropertyToID("_MainTex");
         static readonly int ArtRectId = Shader.PropertyToID("_ArtRect");
         static readonly int GlassTextureId = Shader.PropertyToID("_GlassTex");
@@ -164,13 +164,13 @@ namespace TipsyXR.Presentation
             {
                 var localHeadUp = body.InverseTransformDirection(viewer.transform.up);
                 var rotation = HeldArtRotation(localView.normalized, localHeadUp);
-                if (!vessel && wasHeld)
+                if (wasHeld)
                 {
                     // Follow the face direction immediately, then ease only the sprite's roll.
-                    // The bottle's tilt and spout still come from the tracked body each frame.
+                    // The physical tilt and opening still follow the tracked body each frame.
                     Quaternion previous = transform.localRotation;
                     var followFace = Quaternion.FromToRotation(previous * Vector3.forward, rotation * Vector3.forward) * previous;
-                    rotation = Quaternion.RotateTowards(followFace, rotation, BottleRollSpeed * Mathf.Min(deltaTime, .03f));
+                    rotation = Quaternion.RotateTowards(followFace, rotation, RollSpeed * Mathf.Min(deltaTime, .03f));
                 }
                 wasHeld = true;
                 transform.SetLocalPositionAndRotation(openingAnchor - rotation * openingAnchor, rotation);

@@ -87,6 +87,58 @@ namespace TipsyXR.Tests
             Assert.That(hand.TryGrab(beer.Grab, alignToGrip: false), Is.True, "The glass remains retrievable.");
         }
 
+        [TestCase(.05f, .19f, true)]
+        [TestCase(.25f, .19f, false)]
+        [TestCase(.05f, .51f, false)]
+        public void SinkUsesTheReleasePoseBeforeAnyTriggerUpdate(float x, float y, bool drains)
+        {
+            var sink = Create("Sink").AddComponent<DrinkSink>();
+            var glass = CreateVessel("Loose glass", 250f, "shot");
+            glass.transform.position = new Vector3(2f, .19f, 0f);
+            Physics.SyncTransforms();
+            var notify = typeof(DrinkSink).GetMethod("NotifyGlassReleased", Callback);
+            glass.Grab.Dropped += _ => notify.Invoke(sink, new object[] { glass });
+            var hand = Create("Prep hand").AddComponent<XRHand>();
+            hand.SetSimulationPose(glass.transform.position, Quaternion.identity, true, false);
+            Assert.That(hand.TryGrab(glass.Grab), Is.True);
+            glass.Mix.AddLiquid("gin", 100f);
+
+            hand.SetSimulationPose(new Vector3(x, y, 0f), Quaternion.identity, false, false);
+            hand.DropHeld(false);
+
+            Assert.That(glass.Mix.TotalMl, Is.EqualTo(drains ? 0f : 100f));
+        }
+
+        [TestCase(.0f, .14f, .0f, true)]
+        [TestCase(.35f, .14f, .0f, false)]
+        [TestCase(.0f, .38f, .0f, false)]
+        [TestCase(.0f, .14f, 62f, false)]
+        public void CoasterUsesTheReleasePoseBeforeAnyTriggerUpdate(float x, float y, float tilt, bool serves)
+        {
+            var coaster = Create("Coaster");
+            coaster.AddComponent<BoxCollider>().size = new Vector3(.24f, .10f, .23f);
+            var zone = coaster.AddComponent<ServeZone>();
+            zone.Orders = Create("Orders").AddComponent<OrderManager>();
+            zone.Orders.StartGinTutorial();
+            var glass = CreateVessel("Loose glass", 250f, "shot");
+            glass.GetComponent<BoxCollider>().size = new Vector3(.116f, .20f, .116f);
+            glass.transform.position = new Vector3(2f, .19f, 0f);
+            Physics.SyncTransforms();
+            var notify = typeof(ServeZone).GetMethod("NotifyGlassReleased", Callback);
+            glass.Grab.Dropped += _ => notify.Invoke(zone, new object[] { glass });
+            var hand = Create("Serving hand").AddComponent<XRHand>();
+            hand.SetSimulationPose(glass.transform.position, Quaternion.identity, true, false);
+            Assert.That(hand.TryGrab(glass.Grab), Is.True);
+            glass.Mix.AddLiquid("gin", 225f);
+
+            hand.SetSimulationPose(new Vector3(x, y, 0f), Quaternion.Euler(tilt, 0f, 0f), false, false);
+            hand.DropHeld(false);
+            typeof(ServeZone).GetMethod("FixedUpdate", Callback).Invoke(zone, null);
+
+            Assert.That(zone.Orders.CurrentOrderComplete, Is.EqualTo(serves));
+            Assert.That(zone.Orders.Cash, Is.EqualTo(serves ? 15 : 0));
+        }
+
         GameObject Create(string name)
         {
             var instance = new GameObject(name);

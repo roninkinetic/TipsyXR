@@ -132,8 +132,8 @@ namespace TipsyXR
         {
             var sink = Child("Drink disposal sink", prepStation);
             sink.localPosition = new Vector3(.65f, .945f, .675f);
-            var drain = sink.gameObject.AddComponent<DrinkSink>();
-            drain.Drained += OnGlassDrained;
+            drinkSink = sink.gameObject.AddComponent<DrinkSink>();
+            drinkSink.Drained += OnGlassDrained;
 
             AddRestingSurface(Shape("Basin floor", PrimitiveType.Cube, sink, new Vector3(0, -.039f, 0),
                 new Vector3(.328f, .012f, .230f), dark, false));

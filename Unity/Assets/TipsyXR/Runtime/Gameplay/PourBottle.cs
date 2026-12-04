@@ -24,6 +24,7 @@ namespace TipsyXR.Gameplay
 
         readonly RaycastHit[] pourHits = new RaycastHit[16];
         float initialMl;
+        float initialStreamWidth = 1f;
         bool usesTap;
         Material ownedStreamMaterial;
 
@@ -52,17 +53,26 @@ namespace TipsyXR.Gameplay
             Stream.receiveShadows = false;
             Stream.startColor = StreamColor;
             Stream.endColor = StreamColor;
+            initialStreamWidth = Stream.widthMultiplier;
             Stream.enabled = false;
         }
 
         void Update()
         {
             if (usesTap) return;
-            IsSpilling = false;
-            float angle = Grab.IsHeld ? Vector3.Angle(transform.up, Vector3.up) : 0f;
-            IsPouring = Grab.IsHeld && RemainingMl > 0f && Time.timeScale > 0f && angle >= MinimumTiltDegrees;
-            if (Stream) Stream.enabled = IsPouring;
-            if (!IsPouring) return;
+            float flow = Grab.IsHeld ? TiltFlow(Vector3.Angle(transform.up, Vector3.up), MinimumTiltDegrees) : 0f;
+            if (flow <= 0f || RemainingMl <= 0f || Time.deltaTime <= 0f)
+            {
+                StopPouring();
+                return;
+            }
+
+            IsPouring = true;
+            if (Stream)
+            {
+                Stream.enabled = true;
+                Stream.widthMultiplier = initialStreamWidth * Mathf.Lerp(.16f, 1f, Mathf.Sqrt(flow));
+            }
 
             var start = Spout ? Spout.position : transform.position + transform.up * .2f;
             var direction = Physics.gravity.sqrMagnitude > .01f ? Physics.gravity.normalized : Vector3.down;
@@ -74,9 +84,17 @@ namespace TipsyXR.Gameplay
                 target = impact.collider.GetComponentInParent<DrinkVessel>();
             }
 
-            // A small tilt gives the player a way to top off the glass.
-            float tilt = Mathf.InverseLerp(MinimumTiltDegrees, Mathf.Max(145f, MinimumTiltDegrees + 1f), angle);
-            Dispense(target, FlowMlPerSecond * Mathf.Lerp(.25f, 1f, tilt) * Time.deltaTime, start, end, hasDrain: false);
+            Dispense(target, FlowMlPerSecond * flow * Time.deltaTime, start, end);
+        }
+
+        internal static float TiltFlow(float angle, float minimumTilt)
+        {
+            float fullTilt = Mathf.Max(145f, minimumTilt + 1f);
+            float tilt = Mathf.InverseLerp(minimumTilt, fullTilt, angle);
+            // Ease through the first nine degrees to start and stop a small top-up.
+            float opening = Mathf.SmoothStep(0f, 1f,
+                Mathf.InverseLerp(minimumTilt, Mathf.Min(minimumTilt + 9f, fullTilt), angle));
+            return Mathf.Lerp(.25f, 1f, tilt) * opening;
         }
 
         internal void UseDraftTap() => usesTap = true;
@@ -105,18 +123,25 @@ namespace TipsyXR.Gameplay
             }
 
             IsPouring = true;
-            IsDraining = !glass;
             if (Stream) Stream.enabled = true;
-            Dispense(glass, FlowMlPerSecond * flow * deltaTime, start, end, hasDrain: true);
+            Dispense(glass, FlowMlPerSecond * flow * deltaTime, start, end, drain);
         }
 
-        void Dispense(DrinkVessel target, float requestedMl, Vector3 start, Vector3 end, bool hasDrain)
+        void Dispense(DrinkVessel target, float requestedMl, Vector3 start, Vector3 end, Vector3? drain = null)
         {
             float amount = Mathf.Min(RemainingMl, requestedMl);
             RemainingMl -= amount;
-            float accepted = target ? target.ReceivePour(IngredientId, amount, start, end) : 0f;
+            float accepted = 0f;
+            IsDraining = false;
+            if (target && target.TryReceivePour(IngredientId, amount, start, end, out accepted, out var entry))
+                end = entry;
+            else if (drain.HasValue)
+            {
+                IsDraining = true;
+                end = drain.Value;
+            }
             if (accepted > 0f) PouredInto?.Invoke(target);
-            float spilled = hasDrain ? 0f : amount - accepted;
+            float spilled = drain.HasValue ? 0f : amount - accepted;
             IsSpilling = spilled > .0001f;
             SpilledMl += spilled;
             if (Stream)

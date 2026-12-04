@@ -57,17 +57,28 @@ namespace TipsyXR.Tests
             Assert.That(Vector3.Dot(picture.transform.up, Vector3.up), Is.GreaterThan(.999f));
         }
 
-        [Test]
-        public void HeldBottleRollDoesNotSnapWhenTheCameraUpAngleWraps()
+        [TestCase(false)]
+        [TestCase(true)]
+        public void HeldDrinkRollDoesNotSnapWhenTheCameraUpAngleWraps(bool glass)
         {
             var viewer = CreateViewer();
-            var bottle = Create("Bottle");
-            var grab = bottle.AddComponent<Grabbable>();
-            var spout = Create("Spout").transform;
-            spout.SetParent(bottle.transform, false);
-            Assert.That(PixelProp.AddBottle(bottle.transform, viewer, "gin", .135f, .29f,
-                Vector3.up * .01f, spout), Is.True);
-            var picture = bottle.GetComponentInChildren<PixelProp>();
+            var body = Create(glass ? "Glass" : "Bottle");
+            var grab = body.AddComponent<Grabbable>();
+            var opening = Create("Opening").transform;
+            opening.SetParent(body.transform, false);
+            if (glass)
+            {
+                opening.localPosition = Vector3.up * .10f;
+                var vessel = body.AddComponent<DrinkVessel>();
+                vessel.Initialize(250f, "shot", mouth: opening);
+                Assert.That(PixelProp.AddShotGlass(body.transform, viewer, vessel, .182f, .20f, Vector3.zero), Is.True);
+            }
+            else
+            {
+                Assert.That(PixelProp.AddBottle(body.transform, viewer, "gin", .135f, .29f,
+                    Vector3.up * .01f, opening), Is.True);
+            }
+            var picture = body.GetComponentInChildren<PixelProp>();
             var hand = Create("Hand").AddComponent<XRHand>();
             Assert.That(hand.TryGrab(grab, alignToGrip: false), Is.True);
 
@@ -87,7 +98,7 @@ namespace TipsyXR.Tests
 
             Assert.That(Quaternion.Angle(beforeWrap, picture.transform.rotation), Is.InRange(1f, 8f));
             Assert.That(Vector3.Dot(-picture.transform.forward, direction), Is.GreaterThan(.999f));
-            Assert.That(Vector3.Distance(picture.transform.TransformPoint(spout.localPosition), spout.position), Is.LessThan(.00001f));
+            Assert.That(Vector3.Distance(picture.transform.TransformPoint(opening.localPosition), opening.position), Is.LessThan(.00001f));
 
             for (int step = 0; step < 24; step++) advance.Invoke(picture, frame);
             Quaternion settled = picture.transform.rotation;

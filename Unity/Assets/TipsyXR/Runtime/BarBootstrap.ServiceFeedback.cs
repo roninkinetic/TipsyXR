@@ -13,6 +13,7 @@ namespace TipsyXR
         static readonly Color ReadyInk = new Color32(39, 91, 51, 255);
         readonly List<Grabbable> stationProps = new();
         readonly List<PourBottle> shelfBottles = new();
+        DrinkSink drinkSink;
         ServeZone serviceZone;
         GameObject notificationCard, prepNotificationCard, fillCard;
         TextMesh notification, prepNotification, modeStatus, fillNumbers, fillHint, serveLabel;
@@ -142,6 +143,13 @@ namespace TipsyXR
 
         bool HandCanServe(XRHand hand) => hand.HeldObject &&
             hand.HeldObject.TryGetComponent<DrinkVessel>(out var vessel) && serviceZone.CanServeAtPlacement(vessel);
+
+        void OnGlassDropped(Grabbable item)
+        {
+            var vessel = item.GetComponent<DrinkVessel>();
+            drinkSink.NotifyGlassReleased(vessel);
+            serviceZone.NotifyGlassReleased(vessel);
+        }
 
         void RecoverDroppedProps()
         {
