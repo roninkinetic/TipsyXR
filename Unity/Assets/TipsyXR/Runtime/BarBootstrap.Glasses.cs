@@ -55,6 +55,7 @@ namespace TipsyXR
             mouth.localPosition = new Vector3(0f, .10f, 0f);
             var vessel = item.gameObject.AddComponent<DrinkVessel>();
             vessel.Initialize(250f, "shot", mouth: mouth);
+            vessel.LiquidIsAvailable = () => !Orders || !Orders.IsPractice || vessel == Glass;
             vessel.MouthRadius = .056f;
             if (!PixelProp.AddShotGlass(item, HeadCamera, vessel, .182f, .20f, Vector3.zero))
                 Debug.LogWarning("TipsyXR shot glass art is missing.");

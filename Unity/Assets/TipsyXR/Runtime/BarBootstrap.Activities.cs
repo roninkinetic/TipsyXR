@@ -57,6 +57,7 @@ namespace TipsyXR
 
             BuildCutting(root);
             shakeMeter = BuildShaker(root);
+            patronTutorial.UseShaker(shakerVessel);
             fishingPanel = BuildFishing(root);
             bloodPanel = BuildBlood(root);
             BuildActivityEquipment(root);
@@ -132,7 +133,6 @@ namespace TipsyXR
             shakerVessel = shaker.gameObject.AddComponent<DrinkVessel>();
             shakerVessel.Initialize(250f, "shaker", mouth: mouth, isShaker: true);
             shakerVessel.MouthRadius = .052f;
-            shakerVessel.LiquidIsAvailable = () => !Orders.IsPractice;
             shakerVessel.CanReceiveLiquid = () => !shaking.HasStarted;
             var panel = Child("Shaker meter", station);
             panel.localPosition = new Vector3(.18f, 1.63f, .78f);
@@ -341,12 +341,15 @@ namespace TipsyXR
                 return "A fish patron is already waiting. Take the next order to seat them.";
             if (activity == Activity.LemonHalf || activity == Activity.LemonSlice)
             {
-                if (Orders.IsPractice) return "Finish the practice order before using the fruit tray.";
+                if (activity == Activity.LemonSlice && Orders.IsGinTutorial && !CanGarnishTutorialGlass(Glass))
+                    return "Shake the drink and pour it into a glass before slicing the lemon.";
                 if (FreeFruitSlot() < 0) return "Use a piece from the fruit tray before cutting more.";
             }
             if (activity != Activity.Shake) return null;
-            if (!shakerVessel.IsLiquidAvailable) return "Finish the practice order before using the shaker.";
             if (shakerVessel.Mix.ProcessingTags.Contains("shaken")) return "Already shaken. Tip the shaker into a serving glass.";
+            if (Orders.IsGinTutorial && (!PatronTutorial.HasRecipeBlend(shakerVessel.Mix) ||
+                !PatronTutorial.AtTutorialFill(shakerVessel.Mix, Orders.CurrentRecipe)))
+                return "Pour equal parts gin and rum into the shaker to the fill mark before shaking.";
             return shakerVessel.Mix.Ingredients.Count < 2
                 ? "Pour two ingredients into the shaker, or tip a mixed glass into it." : null;
         }

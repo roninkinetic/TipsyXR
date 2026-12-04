@@ -19,6 +19,9 @@ namespace TipsyXR.Gameplay
         public string[] CutFruit;
         public Amount[] BottleStock;
         public string PatronId;
+        public string[] SeatedPatronIds;
+        public int ActivePatronSeat;
+        public float WaitingPatronIn;
         public int RegularPatronIndex, FishPatronIndex;
         public bool FishOrderWaiting;
         public float PrepTarget, PrepElapsed, NextPatronIn;

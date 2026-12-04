@@ -40,7 +40,7 @@ namespace TipsyXR.Tests
         }
 
         [Test]
-        public void ShakerContentsAndCutFruitRoundTripWithoutReplacingTheActiveGlass()
+        public void ShakerContentsCutFruitAndSeatedPatronsRoundTripWithoutReplacingTheActiveGlass()
         {
             var glass = new DrinkMix(250f);
             glass.AddLiquid("gin", 45f);
@@ -54,7 +54,11 @@ namespace TipsyXR.Tests
                 Order = new OrderManager.Snapshot { recipeId = "gum" },
                 Drink = ShiftCheckpoint.DrinkState.Capture(glass),
                 Shaker = ShiftCheckpoint.DrinkState.Capture(shaker),
-                CutFruit = new[] { "lemon_half", "lemon_sliced" }
+                CutFruit = new[] { "lemon_half", "lemon_sliced" },
+                PatronId = "sanji",
+                SeatedPatronIds = new[] { null, "sanji", "scott", "cesti" },
+                ActivePatronSeat = 1,
+                WaitingPatronIn = 2.5f
             };
 
             Assert.That(ShiftCheckpoint.TryDecode(JsonUtility.ToJson(saved), out var restored), Is.True);
@@ -68,6 +72,10 @@ namespace TipsyXR.Tests
             Assert.That(shaker.Ingredients["rum"], Is.EqualTo(36f));
             Assert.That(shaker.ProcessingTags, Does.Contain("shaken"));
             Assert.That(restored.CutFruit, Is.EqualTo(new[] { "lemon_half", "lemon_sliced" }));
+            Assert.That(restored.SeatedPatronIds[0], Is.Null.Or.Empty);
+            Assert.That(restored.SeatedPatronIds[restored.ActivePatronSeat], Is.EqualTo(restored.PatronId));
+            Assert.That(restored.SeatedPatronIds[3], Is.EqualTo("cesti"));
+            Assert.That(restored.WaitingPatronIn, Is.EqualTo(2.5f));
         }
 
         [TestCase("")]

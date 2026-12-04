@@ -129,7 +129,10 @@ namespace TipsyXR.Tests
             var hand = Create("Serving hand").AddComponent<XRHand>();
             hand.SetSimulationPose(glass.transform.position, Quaternion.identity, true, false);
             Assert.That(hand.TryGrab(glass.Grab), Is.True);
-            glass.Mix.AddLiquid("gin", 225f);
+            glass.Mix.AddLiquid("gin", 112.5f);
+            glass.Mix.AddLiquid("rum", 112.5f);
+            glass.Mix.AddProcessing("shaken");
+            glass.Mix.Garnishes.Add("lemon_sliced");
 
             hand.SetSimulationPose(new Vector3(x, y, 0f), Quaternion.Euler(tilt, 0f, 0f), false, false);
             hand.DropHeld(false);

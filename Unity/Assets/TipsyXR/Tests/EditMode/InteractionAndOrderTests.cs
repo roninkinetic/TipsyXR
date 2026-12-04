@@ -43,6 +43,14 @@ namespace TipsyXR.Tests
             return orders;
         }
 
+        static void FillTutorialDrink(DrinkVessel glass, float amount = 225f)
+        {
+            glass.Mix.AddLiquid("gin", amount * .5f);
+            glass.Mix.AddLiquid("rum", amount * .5f);
+            glass.Mix.AddProcessing("shaken");
+            glass.Mix.Garnishes.Add("lemon_sliced");
+        }
+
         [TearDown]
         public void TearDown()
         {
@@ -464,7 +472,7 @@ namespace TipsyXR.Tests
         {
             var orders = CreateOrders();
             var cup = CreateVessel();
-            cup.Mix.AddLiquid("gin", 225f);
+            FillTutorialDrink(cup);
             cup.transform.position = new Vector3(2f, 1f, 0f);
             int notifications = 0;
             orders.OrderServed += _ => notifications++;
@@ -535,7 +543,7 @@ namespace TipsyXR.Tests
             var orders = CreateOrders();
             var cup = CreateVessel();
             var hand = Create("Hand").AddComponent<XRHand>();
-            cup.Mix.AddLiquid("gin", 225f);
+            FillTutorialDrink(cup);
             hand.TryGrab(cup.Grab);
 
             Assert.That(orders.Submit(cup), Is.False);
@@ -553,7 +561,7 @@ namespace TipsyXR.Tests
             var cup = CreateVessel();
             var zone = PutInServeZone(cup, orders);
             var hand = Create("Serving hand").AddComponent<XRHand>();
-            cup.Mix.AddLiquid("gin", 225f);
+            FillTutorialDrink(cup);
             TickServeZone(zone);
             Assert.That(orders.LastResult, Is.Null);
 
@@ -579,14 +587,15 @@ namespace TipsyXR.Tests
             int attempts = 0;
             orders.OrderServed += _ => attempts++;
 
-            cup.Mix.AddLiquid("gin", 100f);
+            FillTutorialDrink(cup, 100f);
             Assert.That(hand.TryGrab(cup.Grab), Is.True);
             hand.DropHeld(false);
             TickServeZone(zone);
             Assert.That(attempts, Is.EqualTo(1));
             Assert.That(orders.CurrentOrderComplete, Is.False);
 
-            cup.Mix.AddLiquid("gin", 125f);
+            cup.Mix.AddLiquid("gin", 62.5f);
+            cup.Mix.AddLiquid("rum", 62.5f);
             TickServeZone(zone);
             Assert.That(attempts, Is.EqualTo(1), "Topping up a resting glass should not submit it again.");
 

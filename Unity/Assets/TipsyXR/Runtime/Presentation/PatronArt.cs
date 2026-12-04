@@ -22,8 +22,14 @@ namespace TipsyXR.Presentation
 
         public void Bind(SpriteRenderer renderer, OrderManager orderManager)
         {
-            if (orders) orders.OrderServed -= React;
             picture = renderer;
+            ListenForOrders(orderManager);
+        }
+
+        internal void ListenForOrders(OrderManager orderManager)
+        {
+            if (orders == orderManager) return;
+            if (orders) orders.OrderServed -= React;
             orders = orderManager;
             if (orders) orders.OrderServed += React;
         }

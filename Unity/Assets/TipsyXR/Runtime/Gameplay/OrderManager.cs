@@ -9,6 +9,7 @@ namespace TipsyXR.Gameplay
     public sealed class OrderManager : MonoBehaviour
     {
         const string GinTutorialId = "tutorial_gin";
+        internal const string TutorialSlice = "lemon_sliced";
 
         public TextMesh Display;
         public TextMesh PreparationDisplay;
@@ -68,16 +69,19 @@ namespace TipsyXR.Gameplay
         public void StartGinTutorial(bool practice = false)
             => RestoreTicket(new Ticket(GinTutorialRecipe(), false, practice, null, TutorialInstructions));
 
-        const string TutorialInstructions = "Tilt to pour. Release on SERVE.";
+        const string TutorialInstructions = "Shake, pour into a glass, then add a lemon slice.";
         const string OrderInstructions = "Match the recipe. Release on SERVE.";
 
         static RecipeDefinition GinTutorialRecipe()
         {
             var recipe = new RecipeDefinition
             {
-                Id = GinTutorialId, DisplayName = "A straight gin", IdealFillRatio = .9f
+                Id = GinTutorialId, DisplayName = "Shaken gin and rum", IdealFillRatio = .9f
             };
-            recipe.Ingredients.Add("gin", 1f);
+            recipe.Ingredients.Add("gin", .5f);
+            recipe.Ingredients.Add("rum", .5f);
+            recipe.ProcessingTags.Add("shaken");
+            recipe.Garnishes.Add(TutorialSlice);
             return recipe;
         }
 
@@ -224,9 +228,18 @@ namespace TipsyXR.Gameplay
 
         public bool Submit(DrinkVessel vessel)
         {
-            if (!vessel || vessel.Grab.IsHeld || vessel.Mix.TotalMl <= .1f || CurrentRecipe == null || CurrentOrderComplete) return false;
-            var result = DrinkScorer.Score(vessel.Mix, CurrentRecipe);
-            string correction = result.Score < .95f ? Correction(result, vessel.Mix, CurrentRecipe) : null;
+            if (!vessel || vessel.IsShaker || !vessel.IsLiquidAvailable || vessel.Grab.IsHeld || vessel.Mix.TotalMl <= .1f ||
+                CurrentRecipe == null || CurrentOrderComplete) return false;
+            var mix = vessel.Mix;
+            var result = DrinkScorer.Score(mix, CurrentRecipe);
+            string correction = IsGinTutorial ? MissingTutorialPreparation(mix) : null;
+            if (correction != null && result.IsSatisfactory)
+            {
+                // Regular tickets can pass with a missing finish. Shark waits for both tutorial actions.
+                result = new ScoreResult(DrinkScorer.SatisfactoryThreshold - .01f, correction, result.IngredientDeduction,
+                    result.GlassDeduction, result.ProcessingDeduction, result.FinishDeduction, result.FillFactor, result.OverflowDeduction);
+            }
+            correction ??= result.Score < .95f ? Correction(result, mix, CurrentRecipe) : null;
             LastResult = result;
             if (result.IsSatisfactory)
             {
@@ -247,6 +260,12 @@ namespace TipsyXR.Gameplay
             RefreshDisplay();
             OrderServed?.Invoke(result);
             return result.IsSatisfactory;
+        }
+
+        static string MissingTutorialPreparation(DrinkMix mix)
+        {
+            if (!mix.ProcessingTags.Contains("shaken")) return "Shake the drink and pour it into a glass.";
+            return mix.Garnishes.Contains(TutorialSlice) ? null : "Cut a lemon slice and place it on the shaken drink.";
         }
 
         public void RefreshDisplay()
@@ -320,7 +339,7 @@ namespace TipsyXR.Gameplay
 
         public void NextOrder(string species = null)
         {
-            if (RecipeCatalog.All.Count == 0) return;
+            if (RecipeCatalog.All.Count == 0 || (IsGinTutorial && !CurrentOrderComplete)) return;
             if (species != null)
             {
                 int waiting = deferredSpeciesRecipes.FindIndex(recipe => RecipeCatalog.Includes(recipe, Difficulty) && CanOrder(recipe, species));

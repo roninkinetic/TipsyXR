@@ -52,6 +52,7 @@ namespace TipsyXR
             regularPatronIndex = Mathf.Max(0, checkpoint.RegularPatronIndex) % PatronCatalog.Regular.Count;
             fishPatronIndex = Mathf.Max(0, checkpoint.FishPatronIndex) % PatronCatalog.Fish.Count;
             currentServicePatron = FindResumedPatron(checkpoint.PatronId);
+            RestorePatronLine(checkpoint);
             ticketPace = Enum.IsDefined(typeof(PaceLevel), checkpoint.TicketPace) ? checkpoint.TicketPace : pacing.Level;
             prepTarget = DomainMath.IsFinite(checkpoint.PrepTarget) && checkpoint.PrepTarget is >= 1f and <= 600f
                 ? checkpoint.PrepTarget : TargetSeconds(Orders.CurrentRecipe);
@@ -60,7 +61,7 @@ namespace TipsyXR
                 ? DomainMath.IsFinite(checkpoint.NextPatronIn) && checkpoint.NextPatronIn >= 0f
                     ? Mathf.Min(pacing.NextPatronDelay, checkpoint.NextPatronIn) : pacing.NextPatronDelay
                 : -1f;
-            ShowPatron(currentServicePatron);
+            ShowPatronLine();
             DrawPacing();
         }
 
@@ -88,7 +89,7 @@ namespace TipsyXR
         void SaveCheckpoint()
         {
             nextCheckpoint = Time.unscaledTime + CheckpointInterval;
-            if (!shiftReady || Orders.IsPractice || (Orders.IsGinTutorial && !Orders.CurrentOrderComplete)) return;
+            if (!shiftReady || Orders.IsPractice) return;
             var order = Orders.CaptureSnapshot();
             if (order == null) return;
             var checkpoint = new ShiftCheckpoint
@@ -102,6 +103,9 @@ namespace TipsyXR
                 CutFruit = CaptureCutFruit(),
                 BottleStock = new ShiftCheckpoint.Amount[shelfBottles.Count],
                 PatronId = currentServicePatron?.Id,
+                SeatedPatronIds = CapturePatronLine(),
+                ActivePatronSeat = activePatronSeat,
+                WaitingPatronIn = waitingPatronIn,
                 RegularPatronIndex = regularPatronIndex,
                 FishPatronIndex = fishPatronIndex,
                 FishOrderWaiting = fishOrderWaiting,

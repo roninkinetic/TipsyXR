@@ -12,8 +12,8 @@ namespace TipsyXR.Tests
         const string SeenKey = "TipsyXR.Tutorial.FirstPatron.v1";
         GameObject scene;
         OrderManager orders;
-        DrinkVessel glass;
-        PourBottle gin;
+        DrinkVessel glass, shaker;
+        PourBottle gin, rum;
         PatronTutorial lesson;
         bool hadOverride;
         int seenOverride;
@@ -30,8 +30,12 @@ namespace TipsyXR.Tests
             glass.Initialize(250f, "shot");
             glass.Grab.CaptureHome();
             gin = Child("Gin").AddComponent<PourBottle>();
+            rum = Child("Rum").AddComponent<PourBottle>();
+            shaker = Child("Shaker").AddComponent<DrinkVessel>();
+            shaker.Initialize(250f, "shaker", isShaker: true);
             lesson = scene.AddComponent<PatronTutorial>();
-            lesson.Configure(orders, glass, gin, controllerMode: true);
+            lesson.Configure(orders, glass, gin, rum, controllerMode: true);
+            lesson.UseShaker(shaker);
         }
 
         [TearDown]
@@ -44,25 +48,38 @@ namespace TipsyXR.Tests
         }
 
         [Test]
-        public void FirstOrderFollowsTheRealGrabPourAndServeStates()
+        public void FirstOrderGuidesFillingShakingReturningGarnishingAndServing()
         {
             Assert.That(lesson.Stage, Is.EqualTo(PatronStage.Greeting));
             Assert.That(orders.IsGinTutorial, Is.True);
             Assert.That(lesson.Body, Does.Contain("index finger"));
             lesson.Continue();
-            Assert.That(lesson.Stage, Is.EqualTo(PatronStage.FindGin));
+            Assert.That(lesson.Stage, Is.EqualTo(PatronStage.FindIngredients));
             Assert.That(lesson.Body, Does.Contain("middle finger"));
 
             var hand = Child("Hand").AddComponent<XRHand>();
             Assert.That(hand.TryGrab(gin.GetComponent<Grabbable>()), Is.True);
             lesson.Synchronize();
-            Assert.That(lesson.Stage, Is.EqualTo(PatronStage.PourGin));
+            Assert.That(lesson.Stage, Is.EqualTo(PatronStage.FillShaker));
 
-            Vector3 rim = glass.transform.position + Vector3.up * .15f;
-            Assert.That(glass.ReceivePour("gin", 225f, rim + Vector3.up * .2f, rim), Is.EqualTo(225f));
+            FillBlend(shaker);
             lesson.Synchronize();
-            Assert.That(lesson.Stage, Is.EqualTo(PatronStage.ServeGin));
-            Assert.That(lesson.Body, Does.Contain("pinch over SERVE"));
+            Assert.That(lesson.Stage, Is.EqualTo(PatronStage.Shake));
+            Assert.That(lesson.Body, Does.Contain("green zone"));
+            shaker.Mix.AddProcessing("shaken");
+            lesson.Synchronize();
+            Assert.That(lesson.Stage, Is.EqualTo(PatronStage.PourBack));
+
+            shaker.ClearDrink();
+            FillBlend(glass);
+            glass.Mix.AddProcessing("shaken");
+            lesson.Synchronize();
+            Assert.That(lesson.Stage, Is.EqualTo(PatronStage.AddLemon));
+            Assert.That(lesson.Body, Does.Contain("from the board"));
+            glass.Mix.Garnishes.Add("lemon_sliced");
+            lesson.Synchronize();
+            Assert.That(lesson.Stage, Is.EqualTo(PatronStage.Serve));
+            Assert.That(lesson.Body, Does.Contain("over SERVE"));
             Assert.That(PlayerPrefs.HasKey(SeenKey), Is.False, "Pouring alone does not finish the lesson.");
 
             Assert.That(orders.Submit(glass), Is.True);
@@ -77,7 +94,7 @@ namespace TipsyXR.Tests
         [Test]
         public void DesktopLessonTeachesMouseGrabAndKeyboardPour()
         {
-            lesson.Configure(orders, glass, gin, controllerMode: false);
+            lesson.Configure(orders, glass, gin, rum, controllerMode: false);
             lesson.Continue();
             Assert.That(lesson.Body, Does.Contain("Click and hold"));
 
@@ -93,26 +110,30 @@ namespace TipsyXR.Tests
             lesson.Continue();
             glass.Mix.AddLiquid("rum", 225f);
             Assert.That(orders.Submit(glass), Is.False);
-            Assert.That(lesson.Stage, Is.EqualTo(PatronStage.FindGin));
+            Assert.That(lesson.Stage, Is.EqualTo(PatronStage.FindIngredients));
             Assert.That(lesson.Body, Does.Contain("RESET DRINK"));
             Assert.That(PlayerPrefs.HasKey(SeenKey), Is.False);
 
             glass.ClearDrink();
             lesson.Synchronize();
             Assert.That(lesson.Body, Does.Not.Contain("RESET DRINK"));
-            glass.Mix.AddLiquid("gin", 225f);
+            FinishFirstDrink(glass);
             Assert.That(orders.Submit(glass), Is.True);
             Assert.That(lesson.Stage, Is.EqualTo(PatronStage.Complete));
         }
 
         [Test]
-        public void SkippedLessonStaysHiddenAndReplayReturnsToTheActiveRecipe()
+        public void HidingTheGuideKeepsTheMandatoryFirstTicketAndReplayCanBeExited()
         {
             lesson.Skip();
-            Assert.That(PlayerPrefs.GetInt(SeenKey), Is.EqualTo(1));
             Assert.That(lesson.Visible, Is.False);
-            orders.StartGinTutorial();
-            lesson.Configure(orders, glass, gin, controllerMode: true);
+            Assert.That(PlayerPrefs.HasKey(SeenKey), Is.False);
+            orders.NextOrder();
+            Assert.That(orders.IsGinTutorial, Is.True);
+            FinishFirstDrink(glass);
+            Assert.That(orders.Submit(glass), Is.True);
+            Assert.That(lesson.Stage, Is.EqualTo(PatronStage.Complete));
+            lesson.Continue();
             Assert.That(lesson.Visible, Is.False);
             Assert.That(orders.CurrentRecipe.Id, Is.EqualTo("gum"));
 
@@ -122,6 +143,23 @@ namespace TipsyXR.Tests
             Assert.That(lesson.Stage, Is.EqualTo(PatronStage.Greeting));
             lesson.Skip();
             Assert.That(orders.CurrentRecipe.Id, Is.EqualTo("golden_shot"));
+        }
+
+        [TestCase(false, true, "Shake the drink")]
+        [TestCase(true, false, "Cut a lemon slice")]
+        public void FirstTicketCannotPassWithoutBothRequiredActions(bool shaken, bool sliced, string instruction)
+        {
+            orders.Display = Child("Ticket").AddComponent<TextMesh>();
+            orders.RefreshDisplay();
+            FillBlend(glass);
+            if (shaken) glass.Mix.AddProcessing("shaken");
+            if (sliced) glass.Mix.Garnishes.Add("lemon_sliced");
+            Assert.That(orders.Display.text, Does.Contain("SHAKEN"));
+            Assert.That(orders.Display.text, Does.Contain("lemon sliced"));
+            Assert.That(orders.Submit(glass), Is.False);
+            Assert.That(orders.LastResult.IsSatisfactory, Is.False);
+            Assert.That(orders.Display.text, Does.Contain(instruction));
+            Assert.That(orders.Cash, Is.Zero);
         }
 
         [Test]
@@ -140,7 +178,7 @@ namespace TipsyXR.Tests
         [Test]
         public void ReplayRestoresACompletedReceiptWithoutAnotherPayout()
         {
-            lesson.Skip();
+            StartRegularService();
             orders.SetRecipe("golden_shot");
             glass.Mix.AddLiquid("tequila", 112.5f);
             glass.Mix.AddLiquid("whiskey", 112.5f);
@@ -150,7 +188,7 @@ namespace TipsyXR.Tests
             lesson.Replay();
             Assert.That(orders.IsPractice, Is.True);
             Assert.That(orders.CaptureSnapshot(), Is.Null);
-            glass.Mix.AddLiquid("gin", 225f);
+            FinishFirstDrink(glass);
             Assert.That(orders.Submit(glass), Is.True);
             Assert.That(lesson.Stage, Is.EqualTo(PatronStage.Complete));
             Assert.That(orders.Cash, Is.EqualTo(payout));
@@ -169,7 +207,7 @@ namespace TipsyXR.Tests
         [Test]
         public void ReplayKeepsTheLiveDrinkAndItsFinishesWhenReturningToTheTicket()
         {
-            lesson.Skip();
+            StartRegularService();
             orders.SetRecipe("cherry_bomb");
             glass.Mix.AddLiquid("spirit", 150f);
             glass.Mix.AddLiquid("rum", 105f);
@@ -196,19 +234,19 @@ namespace TipsyXR.Tests
         }
 
         [Test]
-        public void SkippingTheInitialLessonClearsItsPracticePour()
+        public void HidingTheGuideKeepsTheFirstDrinkInProgress()
         {
             glass.Mix.AddLiquid("gin", 30f);
             lesson.Skip();
 
-            Assert.That(orders.CurrentRecipe.Id, Is.EqualTo("gum"));
-            Assert.That(glass.Mix.TotalMl, Is.Zero);
+            Assert.That(orders.IsGinTutorial, Is.True);
+            Assert.That(glass.Mix.TotalMl, Is.EqualTo(30f));
         }
 
         [Test]
         public void RegularServiceRespectsSpeciesAndResumesAfterAFishingOrder()
         {
-            lesson.Skip();
+            StartRegularService();
             orders.SetRecipe("exorcist");
             orders.NextOrder("human");
             Assert.That(orders.CurrentRecipe.Id, Is.EqualTo("ginger"));
@@ -223,7 +261,7 @@ namespace TipsyXR.Tests
         [Test]
         public void DeferredSpeciesOrdersSurviveFishingAndResumeTheRegularCatalog()
         {
-            lesson.Skip();
+            StartRegularService();
             orders.SetRecipe("exorcist");
             orders.NextOrder("human");
             Assert.That(orders.CurrentRecipe.Id, Is.EqualTo("ginger"));
@@ -242,7 +280,7 @@ namespace TipsyXR.Tests
         [Test]
         public void DifficultyDefersPreviouslyQueuedSpeciesRecipesUntilTheyAreEligible()
         {
-            lesson.Skip();
+            StartRegularService();
             orders.SetRecipe("exorcist");
             orders.NextOrder("human");
             Assert.That(orders.CurrentRecipe.Id, Is.EqualTo("ginger"));
@@ -265,7 +303,7 @@ namespace TipsyXR.Tests
         public void EasyRotationKeepsFishOilAsARewardAndResumesAfterIt()
         {
             orders.SetDifficulty(RecipeDifficulty.Easy);
-            lesson.Skip();
+            StartRegularService();
             var regularIds = new HashSet<string>();
             for (int index = 0; index < 8; index++)
             {
@@ -283,7 +321,7 @@ namespace TipsyXR.Tests
         [Test]
         public void ChangedDifficultyKeepsTheCurrentTicketThroughSaveAndAppliesToTheNextOne()
         {
-            lesson.Skip();
+            StartRegularService();
             Assert.That(orders.SetRecipe("bingo"), Is.True);
             Assert.That(orders.SetDifficulty(RecipeDifficulty.Easy), Is.True);
             Assert.That(orders.CurrentRecipe.Id, Is.EqualTo("bingo"));
@@ -302,7 +340,7 @@ namespace TipsyXR.Tests
         [Test]
         public void SavedReceiptAndDeferredOrdersResumeAcrossJsonRoundTrip()
         {
-            lesson.Skip();
+            StartRegularService();
             orders.SetRecipe("exorcist");
             orders.NextOrder("human");
             orders.SetRecipe("fish_oil");
@@ -333,13 +371,13 @@ namespace TipsyXR.Tests
         [Test]
         public void SavedCompletedTutorialContinuesToServiceWithoutDependingOnPrefs()
         {
-            glass.Mix.AddLiquid("gin", 225f);
+            FinishFirstDrink(glass);
             Assert.That(orders.Submit(glass), Is.True);
             var snapshot = orders.CaptureSnapshot();
             PlayerPrefs.DeleteKey(SeenKey);
 
             Assert.That(orders.TryRestoreSnapshot(snapshot), Is.True);
-            lesson.Configure(orders, glass, gin, controllerMode: true);
+            lesson.Configure(orders, glass, gin, rum, controllerMode: true);
 
             Assert.That(lesson.Visible, Is.False);
             Assert.That(orders.CurrentRecipe.Id, Is.EqualTo("gum"));
@@ -354,12 +392,31 @@ namespace TipsyXR.Tests
             OrderManager.Snapshot snapshot = new OrderManager.Snapshot { recipeId = "bishop", servedCount = 3, cash = 41 };
             Assert.That(orders.TryRestoreSnapshot(snapshot), Is.True);
 
-            lesson.Configure(orders, glass, gin, controllerMode: true);
+            lesson.Configure(orders, glass, gin, rum, controllerMode: true);
 
             Assert.That(lesson.Visible, Is.False);
             Assert.That(orders.CurrentRecipe.Id, Is.EqualTo("bishop"));
             Assert.That(orders.LastResult, Is.Null);
             Assert.That(orders.Cash, Is.EqualTo(41));
+        }
+
+        void StartRegularService()
+        {
+            orders.SetRecipe("gum");
+            lesson.Synchronize();
+        }
+
+        static void FillBlend(DrinkVessel vessel)
+        {
+            vessel.Mix.AddLiquid("gin", 112.5f);
+            vessel.Mix.AddLiquid("rum", 112.5f);
+        }
+
+        static void FinishFirstDrink(DrinkVessel vessel)
+        {
+            FillBlend(vessel);
+            vessel.Mix.AddProcessing("shaken");
+            vessel.Mix.Garnishes.Add("lemon_sliced");
         }
 
         GameObject Child(string name)

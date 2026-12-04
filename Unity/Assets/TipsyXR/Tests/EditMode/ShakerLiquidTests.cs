@@ -113,6 +113,23 @@ namespace TipsyXR.Tests
             Assert.That(shaker.Mix.TotalMl, Is.Zero);
         }
 
+        [Test]
+        public void AFinishedLemonSliceStaysWithItsServingGlass()
+        {
+            var glass = Vessel();
+            var shaker = Vessel(isShaker: true);
+            glass.Mix.AddLiquid("gin", 112.5f);
+            glass.Mix.AddLiquid("rum", 112.5f);
+            glass.Mix.AddProcessing("shaken");
+            glass.Mix.Garnishes.Add("lemon_sliced");
+
+            Assert.That(Tip(glass, shaker, 225f), Is.Zero);
+            Assert.That(glass.Mix.TotalMl, Is.EqualTo(225f));
+            Assert.That(glass.Mix.Garnishes, Is.EqualTo(new[] { "lemon_sliced" }));
+            Assert.That(shaker.Mix.TotalMl, Is.Zero);
+            Assert.That(shaker.Mix.Garnishes, Is.Empty);
+        }
+
         DrinkVessel Vessel(bool isShaker = false)
         {
             var holder = Item(isShaker ? "Shaker" : "Glass");

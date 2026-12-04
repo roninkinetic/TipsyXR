@@ -12,7 +12,6 @@ namespace TipsyXR
         const float PrepHandoffSeconds = 4f;
 
         readonly AdaptivePacing pacing = new AdaptivePacing();
-        PatronArt patronArt;
         PatronProfile currentServicePatron, nextServicePatron;
         TextMesh paceReadout, paceNote;
         WorldButton nextOrderButton;
@@ -23,25 +22,11 @@ namespace TipsyXR
         PaceLevel ticketPace;
         bool replayingFirstOrder, shiftReady;
 
-        void BuildPatron(Transform root, Transform serviceCounter)
-        {
-            var actor = Child("Bar patron", root);
-            // The authored sheets end at the torso. Seat the atlas baseline
-            // behind the far worktop edge so the counter covers that cut.
-            Vector3 farRim = serviceCounter.TransformPoint(new Vector3(-.04f, .5f, .5f));
-            actor.localPosition = root.InverseTransformPoint(farRim) + new Vector3(0f, -.054f, .018f);
-            var picture = actor.gameObject.AddComponent<SpriteRenderer>();
-            if (!spriteMaterial) spriteMaterial = new Material(Shader.Find("Universal Render Pipeline/2D/Sprite-Unlit-Default"));
-            picture.sharedMaterial = spriteMaterial;
-            patronArt = actor.gameObject.AddComponent<PatronArt>();
-            patronArt.Bind(picture, Orders);
-        }
-
         void BuildShift(Transform root)
         {
             var plate = Child("Service pace", root);
-            plate.localPosition = new Vector3(.46f, 1.218f, 1.23f);
-            plate.localRotation = Quaternion.Euler(0, -11, 0);
+            plate.localPosition = new Vector3(-.55f, 1.64f, 1.23f);
+            plate.localRotation = Quaternion.Euler(0, -14f, 0);
             Card(plate, "Service pace paper", new Vector2(.55f, .115f), cream);
             paceReadout = Text("Pace and time", plate, new Vector3(0, .024f, -.016f), "", .044f, Ink);
             paceNote = Text("Pace explanation", plate, new Vector3(0, -.025f, -.016f), "", .032f, Ink);
@@ -55,24 +40,28 @@ namespace TipsyXR
         {
             if (Orders.IsGinTutorial)
             {
-                ShowPatron(PatronCatalog.Get(PatronCatalog.SharkId));
+                ShowPatronLine();
                 DrawPacing();
                 return;
             }
 
-            if (!replayingFirstOrder)
+            bool resumedPractice = replayingFirstOrder;
+            if (!resumedPractice)
             {
                 pacing.DiscardOrder();
                 prepElapsed = prepHandoff = 0f;
                 nextPatronIn = -1f;
                 ticketPace = pacing.Level;
                 prepTarget = TargetSeconds(Orders.CurrentRecipe);
-                currentServicePatron = nextServicePatron ?? TakeRegularPatron();
+                currentServicePatron = nextServicePatron ?? currentServicePatron ?? TakeRegularPatron();
+                int seat = nextServicePatron != null ? nextPatronSeat : Mathf.Max(0, activePatronSeat);
+                SeatServicePatron(currentServicePatron, seat);
             }
 
             nextServicePatron = null;
             replayingFirstOrder = false;
-            ShowPatron(currentServicePatron);
+            firstPatronHandoffIn = -1f;
+            ShowPatronLine(resumedPractice ? -1 : activePatronSeat);
             DrawPacing();
             SaveCheckpoint();
         }
@@ -82,24 +71,15 @@ namespace TipsyXR
             + 12f * recipe.ProcessingTags.Count + 6f * recipe.Garnishes.Count
             + (recipe.IcePreference == IcePreference.Required ? 6f : 0f);
 
-        PatronProfile TakeRegularPatron()
-        {
-            var regulars = PatronCatalog.Regular;
-            return regulars[regularPatronIndex++ % regulars.Count];
-        }
-
-        void ShowPatron(PatronProfile patron)
-        {
-            patronArt.Show(patron.Id);
-            Orders.NamePatron(patron.DisplayName);
-            audio?.Play(BarAudio.Cue.Entrance, patronArt.transform);
-        }
-
         void OnServiceResult(ScoreResult result)
         {
             if (Orders.IsGinTutorial)
             {
-                if (result.IsSatisfactory) SaveCheckpoint();
+                if (result.IsSatisfactory && !Orders.IsPractice)
+                {
+                    firstPatronHandoffIn = FirstPatronHandoff;
+                    SaveCheckpoint();
+                }
                 return;
             }
             if (!result.IsSatisfactory) ShowPaceChange(pacing.RecordFailedSubmission());
@@ -142,7 +122,22 @@ namespace TipsyXR
 
         void TickPacing(float dt)
         {
-            if (patronTutorial.Visible || Orders.IsGinTutorial || PacingPanelOpen()) return;
+            if (PacingPanelOpen()) return;
+            if (Orders.IsGinTutorial)
+            {
+                if (firstPatronHandoffIn >= 0f && Orders.CurrentOrderComplete && !Orders.IsPractice)
+                {
+                    firstPatronHandoffIn -= dt;
+                    if (firstPatronHandoffIn <= 0f)
+                    {
+                        firstPatronHandoffIn = -1f;
+                        patronTutorial.Continue();
+                    }
+                }
+                return;
+            }
+            if (patronTutorial.Visible) return;
+            TickPatronLine(dt);
             if (Orders.CurrentOrderComplete)
             {
                 if (!activityRunning && !LeftHand.HeldObject && !RightHand.HeldObject && nextPatronIn >= 0f)
@@ -185,13 +180,15 @@ namespace TipsyXR
             {
                 fishOrderWaiting = false;
                 var fish = PatronCatalog.Fish;
+                nextPatronSeat = Mathf.Max(0, activePatronSeat);
                 nextServicePatron = fish[fishPatronIndex++ % fish.Count];
                 Orders.SetRecipe(RecipeCatalog.FishingRewardId);
                 FinishMessage(currentServicePatron.DisplayName + " ordered Fish Oil.");
                 return;
             }
 
-            nextServicePatron = TakeRegularPatron();
+            nextPatronSeat = FindNextPatronSeat();
+            nextServicePatron = seatedPatrons[nextPatronSeat] ?? TakeRegularPatron();
             Orders.NextOrder(nextServicePatron.Species);
         }
 
@@ -200,13 +197,15 @@ namespace TipsyXR
             nextPaceRedraw = Time.unscaledTime + .2f;
             bool lesson = Orders.IsGinTutorial;
             bool complete = Orders.CurrentOrderComplete;
-            string buttonLabel = complete || lesson ? "NEXT ORDER" : "SKIP ORDER";
+            string buttonLabel = complete ? "NEXT ORDER" : lesson ? "FIRST ORDER" : "SKIP ORDER";
             if (nextOrderButton.label.text != buttonLabel) nextOrderButton.SetLabel(buttonLabel);
+            nextOrderButton.interactable = !lesson || complete;
 
             if (lesson)
             {
-                paceReadout.text = "PRACTICE";
-                paceNote.text = Orders.IsPractice ? "Your active order waits during practice." : "Adaptive pace starts after the lesson.";
+                paceReadout.text = Orders.IsPractice ? "PRACTICE" : "FIRST ORDER";
+                paceNote.text = Orders.IsPractice ? "Your active order waits during practice."
+                    : complete ? "More patrons are on their way." : "Serve Shark to open the bar.";
                 return;
             }
 
@@ -215,9 +214,9 @@ namespace TipsyXR
             if (complete)
             {
                 int seconds = Mathf.Max(0, Mathf.CeilToInt(nextPatronIn));
-                line = $"{pacing.Level.ToString().ToUpperInvariant()}  /  NEXT PATRON {seconds}s";
+                line = $"{pacing.Level.ToString().ToUpperInvariant()}  /  NEXT ORDER {seconds}s";
                 note = PacingPanelOpen() || activityRunning || LeftHand.HeldObject || RightHand.HeldObject
-                    ? "Next patron waits while you're busy." : "Use NEXT ORDER to seat them now.";
+                    ? "Next ticket waits while you're busy." : "Use NEXT ORDER to take it now.";
             }
             else
             {

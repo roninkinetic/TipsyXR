@@ -24,8 +24,8 @@ namespace TipsyXR
         void BuildServiceFeedback(Transform root)
         {
             var updates = Child("Bar notices", root);
-            updates.localPosition = new Vector3(.48f, 1.79f, 1.29f);
-            updates.localRotation = Quaternion.Euler(0, -11f, 0);
+            updates.localPosition = new Vector3(.965f, 1.68f, 1.24f);
+            updates.localRotation = Quaternion.Euler(0, 18f, 0);
             Card(updates, "Notice paper", new Vector2(.55f, .164f), cream);
             notification = Text("Notice", updates, new Vector3(0, 0, -.016f), "", .035f, Ink);
             notificationCard = updates.gameObject;
@@ -116,7 +116,7 @@ namespace TipsyXR
             }
 
             bool shakenTicket = Orders.CurrentRecipe.ProcessingTags.Contains("shaken");
-            bool showShaker = !Orders.IsPractice && shakerVessel && (pouringIntoShaker ||
+            bool showShaker = shakerVessel && (pouringIntoShaker ||
                 (shakenTicket && shakerVessel.Mix.TotalMl > .01f && !Glass.Mix.ProcessingTags.Contains("shaken")));
             var mix = showShaker ? shakerVessel.Mix : Glass.Mix;
             float fill = mix.FillRatio;
@@ -140,7 +140,7 @@ namespace TipsyXR
             string hint = spilling ? "SPILL / CHECK AIM" : pouringIntoShaker ? "POURING INTO SHAKER" : pouring ? "POURING INTO GLASS"
                 : draining ? "TAP DRAINING"
                 : emptyBottle == bloodBottle ? "COLLECT BLOOD" : emptyBottle ? "RESTOCK BOTTLE"
-                : showShaker ? ShakerFillHint(mix, fill >= target - .02f)
+                : showShaker ? ShakerFillHint(mix, fill >= target - .02f, Orders.IsGinTutorial)
                 : shakenTicket && mix.Ingredients.Count >= 2 && !mix.ProcessingTags.Contains("shaken") ? "TIP GLASS INTO SHAKER"
                 : fill >= target - .02f ? "TARGET REACHED" : "TILT GENTLY TO TOP UP";
             if (fillHint.text != hint)
@@ -150,11 +150,12 @@ namespace TipsyXR
             }
         }
 
-        static string ShakerFillHint(DrinkMix mix, bool targetReached)
+        static string ShakerFillHint(DrinkMix mix, bool targetReached, bool tutorial)
         {
             if (mix.ProcessingTags.Contains("shaken")) return "POUR INTO A GLASS";
+            if (tutorial && !PatronTutorial.HasRecipeBlend(mix)) return "ADD GIN AND RUM";
             if (mix.Ingredients.Count < 2) return "ADD ANOTHER INGREDIENT";
-            return targetReached ? "PICK UP AND SHAKE" : "TOP UP OR SHAKE";
+            return targetReached ? "PICK UP AND SHAKE" : tutorial ? "TOP UP TO FILL MARK" : "TOP UP OR SHAKE";
         }
 
         bool HandCanServe(XRHand hand) => hand.HeldObject &&
@@ -216,7 +217,7 @@ namespace TipsyXR
             StopPour(RightHand);
             Glass.ClearDrink();
             Glass.Grab.ResetHome();
-            bool resetShaker = shakerVessel && !Orders.IsPractice && HasContents(shakerVessel);
+            bool resetShaker = shakerVessel && HasContents(shakerVessel);
             if (resetShaker) shakerVessel.ClearDrink();
             FinishMessage(resetShaker ? "Glass and shaker emptied." : "Glass emptied.");
             SaveCheckpoint();

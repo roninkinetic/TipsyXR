@@ -21,7 +21,11 @@ namespace TipsyXR
         Material[] shakerGuideMaterials;
         PropGuidanceGlow draftGuideGlow;
         RecipeDefinition lastGuidedRecipe;
-        bool firstRegularServeGuided, ginGuideVisible, ingredientGuideVisible, shakerGuideVisible;
+        DrinkMix previousShaker;
+        DrinkVessel previousPracticeActiveGlass;
+        string[] previousCutFruit;
+        float[] previousBottleStock;
+        bool firstRegularServeGuided, tutorialIngredientsVisible, ingredientGuideVisible, shakerGuideVisible;
 
         static bool ControllerMode => Application.isMobilePlatform || XRSettings.isDeviceActive
             || InputDevices.GetDeviceAtXRNode(XRNode.Head).isValid;
@@ -37,7 +41,7 @@ namespace TipsyXR
             patronBody = Text("What Shark says", card, new Vector3(0, .031f, -.017f), "", .043f, Ink);
             patronTutorial = gameObject.AddComponent<PatronTutorial>();
             patronContinue = Button(card, "TAKE ORDER", new Vector3(-.090f, -.104f, -.02f), () => patronTutorial.Continue(), .31f, .059f);
-            patronSkip = Button(card, "SKIP", new Vector3(.162f, -.104f, -.02f), () => patronTutorial.Skip(), .135f, .059f);
+            patronSkip = Button(card, "HIDE GUIDE", new Vector3(.163f, -.104f, -.02f), () => patronTutorial.Skip(), .180f, .059f);
             patronInputHint = AddMenuInputHint(card, -.157f);
 
             var prepCard = Child("Shark prep lesson", prepStation);
@@ -51,7 +55,8 @@ namespace TipsyXR
             firstRegularServeGuided = PlayerPrefs.GetInt(FirstRegularServeGuideKey) != 0 || Orders.ServedCount > 1;
             Orders.OrderServed += OnGuidedOrderServed;
             patronTutorial.Changed += RefreshPatronCard;
-            patronTutorial.Configure(Orders, Glass, ginBottle, ControllerMode);
+            patronTutorial.PracticeEnding += RestorePracticeTools;
+            patronTutorial.Configure(Orders, Glass, ginBottle, shelfBottles.Find(bottle => bottle.IngredientId == "rum"), ControllerMode);
             RefreshPatronCard();
         }
 
@@ -61,7 +66,7 @@ namespace TipsyXR
                 && (!audioCard || !audioCard.activeSelf) && (!recipeCard || !recipeCard.activeSelf)
                 && (!menuCard || !menuCard.activeSelf);
             patronCard.SetActive(showLesson);
-            prepLessonCard.SetActive(showLesson && patronTutorial.Stage is PatronStage.FindGin or PatronStage.PourGin or PatronStage.ServeGin);
+            prepLessonCard.SetActive(showLesson && patronTutorial.Stage is not (PatronStage.Greeting or PatronStage.Complete));
             patronHeading.text = patronTutorial.Title;
             patronBody.text = Wrap(patronTutorial.Body, 36);
             prepHeading.text = patronHeading.text;
@@ -69,6 +74,7 @@ namespace TipsyXR
             patronContinue.gameObject.SetActive(!string.IsNullOrEmpty(patronTutorial.ActionLabel));
             patronContinue.SetLabel(patronTutorial.ActionLabel);
             patronSkip.gameObject.SetActive(patronTutorial.CanSkip);
+            patronSkip.SetLabel(Orders.IsPractice ? "EXIT PRACTICE" : "HIDE GUIDE");
             patronInputHint.gameObject.SetActive(patronContinue.gameObject.activeSelf || patronTutorial.CanSkip);
         }
 
@@ -86,26 +92,26 @@ namespace TipsyXR
             var recipe = Orders.CurrentRecipe;
             bool showGuides = !GameMenuIsOpen;
             bool unfinished = showGuides && recipe != null && !Orders.CurrentOrderComplete;
-            bool showGin = unfinished && Orders.IsGinTutorial &&
-                patronTutorial.Stage is PatronStage.FindGin or PatronStage.PourGin;
+            bool showTutorialIngredients = unfinished && Orders.IsGinTutorial &&
+                patronTutorial.Stage is PatronStage.FindIngredients or PatronStage.FillShaker;
             bool showIngredients = unfinished && !Orders.IsGinTutorial && !firstRegularServeGuided;
             bool drinkIsShaken = Glass && Glass.Mix.ProcessingTags.Contains("shaken");
             bool showShaker = showGuides && !drinkIsShaken && (selectedActivity == Activity.Shake ||
                 (unfinished && recipe.ProcessingTags.Contains("shaken")));
 
-            if (lastGuidedRecipe != recipe || ginGuideVisible != showGin || ingredientGuideVisible != showIngredients)
+            if (lastGuidedRecipe != recipe || tutorialIngredientsVisible != showTutorialIngredients || ingredientGuideVisible != showIngredients)
             {
                 foreach (var bottle in shelfBottles)
                 {
                     string id = bottle.IngredientId;
-                    bool highlight = (showGin && id == "gin") || (showIngredients && recipe.Ingredients.ContainsKey(id));
+                    bool highlight = (showTutorialIngredients || showIngredients) && recipe.Ingredients.ContainsKey(id);
                     var tint = highlight ? Color.Lerp(DrinkVessel.IngredientColor(id), Color.white, .34f) : Color.clear;
                     var pixelArt = bottle.GetComponentInChildren<PixelProp>();
                     if (pixelArt) pixelArt.SetGuidanceGlow(tint);
                     else if (id == "beer") SetDraftGuidance(bottle, tint);
                 }
                 lastGuidedRecipe = recipe;
-                ginGuideVisible = showGin;
+                tutorialIngredientsVisible = showTutorialIngredients;
                 ingredientGuideVisible = showIngredients;
             }
 
@@ -215,12 +221,38 @@ namespace TipsyXR
             if (replayingFirstOrder)
             {
                 SaveCheckpoint();
-                patronTutorial.Replay();
                 CancelActivity();
                 ReleaseHands();
+                previousShaker = shakerVessel.Mix.Copy();
+                previousCutFruit = CaptureCutFruit();
+                previousBottleStock = shelfBottles.ConvertAll(bottle => bottle.RemainingMl).ToArray();
+                shakerVessel.ClearDrink();
+                ClearCutFruit();
+                previousPracticeActiveGlass = Glass;
+                if (spareGlass) SelectGlass(spareGlass);
+                patronTutorial.Replay();
                 ReturnPropsHome();
             }
+            else patronTutorial.ResumeGuide();
             RefreshPatronCard();
+        }
+
+        void RestorePracticeTools()
+        {
+            if (previousShaker == null) return;
+            CancelActivity();
+            ReleaseHands();
+            shakerVessel.Mix.CopyFrom(previousShaker);
+            previousShaker = null;
+            ClearCutFruit();
+            RestoreCutFruit(previousCutFruit);
+            previousCutFruit = null;
+            for (int i = 0; i < previousBottleStock.Length; i++) shelfBottles[i].RestoreSupply(previousBottleStock[i]);
+            previousBottleStock = null;
+            Glass = previousPracticeActiveGlass;
+            previousPracticeActiveGlass = null;
+            patronTutorial.UseGlass(Glass);
+            ReturnPropsHome();
         }
 
         void ReplayActivityLesson()

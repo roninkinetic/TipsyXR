@@ -74,7 +74,8 @@ namespace TipsyXR.Gameplay
         internal float TransferInto(DrinkVessel destination, float requestedMl, Vector3 start, Vector3 impact, out Vector3 entry)
         {
             entry = impact;
-            if (!destination || destination == this || destination.IsShaker == IsShaker ||
+            if (!IsLiquidAvailable || !destination || destination == this || destination.IsShaker == IsShaker ||
+                (destination.IsShaker && Mix.Garnishes.Contains(OrderManager.TutorialSlice)) ||
                 !destination.TryFindPourEntry(start, impact, out entry)) return 0f;
             float received = Mix.TransferLiquidTo(destination.Mix, requestedMl);
             if (received > 0f) destination.LiquidReceived?.Invoke(destination);

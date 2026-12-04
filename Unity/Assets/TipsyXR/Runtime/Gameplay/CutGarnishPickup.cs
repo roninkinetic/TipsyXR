@@ -21,10 +21,11 @@ namespace TipsyXR.Gameplay
         Action<string> feedback;
         Action<DrinkVessel> onPlaced;
         Func<bool> isAvailable;
+        Func<DrinkVessel, bool> canPlace;
         Grabbable grab;
         PixelProp art;
         Color displayedGlow;
-        string label;
+        string label, blockedMessage;
 
         public string GarnishId { get; private set; }
         public bool IsHeld => grab && grab.IsHeld;
@@ -32,7 +33,7 @@ namespace TipsyXR.Gameplay
 
         internal static CutGarnishPickup Spawn(Transform parent, Vector3 localPosition, Camera viewer, string garnishId,
             IReadOnlyList<DrinkVessel> glasses, Action<string> feedback, Action<DrinkVessel> onPlaced = null,
-            Func<bool> isAvailable = null)
+            Func<bool> isAvailable = null, Func<DrinkVessel, bool> canPlace = null, string blockedMessage = null)
         {
             if (string.IsNullOrEmpty(garnishId) || glasses == null) return null;
             string label = garnishId == "lemon_half" ? "Lemon half" : garnishId == "lemon_sliced" ? "Lemon slice" : garnishId.Replace('_', ' ');
@@ -64,6 +65,8 @@ namespace TipsyXR.Gameplay
             pickup.feedback = feedback;
             pickup.onPlaced = onPlaced;
             pickup.isAvailable = isAvailable;
+            pickup.canPlace = canPlace;
+            pickup.blockedMessage = blockedMessage;
             pickup.grab = grab;
             pickup.art = art;
             grab.Acquired += pickup.ShowPickupInstruction;
@@ -83,7 +86,7 @@ namespace TipsyXR.Gameplay
             if (!available) { SetGlow(Color.clear); return; }
             if (!IsHeld) { SetGlow(Ready); return; }
             var target = FindTarget(glasses, grab.GetTrackedPoint(Vector3.zero));
-            SetGlow(!target ? Ready : target.Mix.Garnishes.Count < MaximumGarnishes ? Aimed : Blocked);
+            SetGlow(!target ? Ready : BlockReason(target) == null ? Aimed : Blocked);
         }
 
         void SetGlow(Color color)
@@ -102,9 +105,10 @@ namespace TipsyXR.Gameplay
                 feedback?.Invoke("Garnish returned to the counter. Release it over a glass opening.");
                 return;
             }
-            if (target.Mix.Garnishes.Count >= MaximumGarnishes)
+            string blocked = BlockReason(target);
+            if (blocked != null)
             {
-                feedback?.Invoke("That glass already has ten garnishes. Try another glass.");
+                feedback?.Invoke(blocked);
                 return;
             }
 
@@ -114,6 +118,13 @@ namespace TipsyXR.Gameplay
             onPlaced?.Invoke(target);
             gameObject.SetActive(false);
             if (Application.isPlaying) Destroy(gameObject);
+        }
+
+        string BlockReason(DrinkVessel target)
+        {
+            if (!target.IsLiquidAvailable) return "Use the active practice glass.";
+            if (canPlace?.Invoke(target) == false) return blockedMessage ?? "Choose a glass that can hold this garnish.";
+            return target.Mix.Garnishes.Count >= MaximumGarnishes ? "That glass already has ten garnishes. Try another glass." : null;
         }
 
         void ReturnIfUnused(Grabbable item)
@@ -129,7 +140,7 @@ namespace TipsyXR.Gameplay
             float best = float.PositiveInfinity;
             foreach (var glass in glasses)
             {
-                if (!glass || !glass.isActiveAndEnabled || !glass.Mouth || !glass.Grab || glass.Mix == null) continue;
+                if (!glass || glass.IsShaker || !glass.isActiveAndEnabled || !glass.Mouth || !glass.Grab || glass.Mix == null) continue;
 
                 var body = glass.Grab.Body;
                 var opening = glass.transform.InverseTransformPoint(glass.Mouth.position);

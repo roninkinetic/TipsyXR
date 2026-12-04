@@ -163,8 +163,8 @@ namespace TipsyXR
             BuildGlassRack();
 
             var orderBoard = Child("Order ticket", root);
-            orderBoard.localPosition = new Vector3(.48f, 1.49f, 1.29f);
-            orderBoard.localRotation = Quaternion.Euler(0, -11, 0);
+            orderBoard.localPosition = new Vector3(.36f, 1.79f, 1.29f);
+            orderBoard.localRotation = Quaternion.Euler(0, 12f, 0);
             Card(orderBoard, "Order ticket paper", new Vector2(.55f, .40f), cream);
             Text("Ticket title", orderBoard, new Vector3(-.051f, .153f, -.017f), "ORDER TICKET", .052f, Ink);
             Shape("Ticket rule", PrimitiveType.Cube, orderBoard, new Vector3(0, .118f, -.013f), new Vector3(.45f, .002f, .001f), paperEdge, false);
@@ -232,8 +232,8 @@ namespace TipsyXR
             if (brand) brand.transform.localRotation = Quaternion.Euler(0, 15, 0);
 
             var panel = Child("Shift card", root);
-            panel.localPosition = new Vector3(-.74f, 1.38f, 1.19f);
-            panel.localRotation = Quaternion.Euler(0, 16, 0);
+            panel.localPosition = new Vector3(-1.43f, 1.42f, 1.13f);
+            panel.localRotation = Quaternion.Euler(0, -28f, 0);
             Card(panel, "Shift card paper", new Vector2(.43f, .55f), cream);
             Text("Shift label", panel, new Vector3(0, .230f, -.017f), "BAR SETUP", .045f, Ink);
             modeStatus = Text("Active mode", panel, new Vector3(0, .174f, -.017f), "", .033f, Ink);
@@ -255,8 +255,8 @@ namespace TipsyXR
             Text("Instructions", root, new Vector3(-.24f, .895f, .417f), instruction, .026f, Paper);
 
             var actions = Child("Bar tools tabs", root);
-            actions.localPosition = new Vector3(.92f, 1.33f, 1.13f);
-            actions.localRotation = Quaternion.Euler(0, -19, 0);
+            actions.localPosition = new Vector3(1.39f, 1.38f, 1.10f);
+            actions.localRotation = Quaternion.Euler(0, 26f, 0);
             Card(actions, "Bar tools card", new Vector2(.34f, .43f), cream);
             Text("Tools title", actions, new Vector3(0, .169f, -.016f), "SERVICE", .037f, Ink);
             nextOrderButton = Button(actions, "NEXT ORDER", new Vector3(0, .104f, -.02f), NextRecipe, .265f, .054f);
@@ -336,9 +336,9 @@ namespace TipsyXR
                 patronTutorial.Continue();
                 return;
             }
-            if (patronTutorial.Visible)
+            if (Orders.IsGinTutorial)
             {
-                FinishMessage("Finish Shark's lesson or select Skip.");
+                FinishMessage("Serve Shark's first drink to seat the next patron.");
                 return;
             }
             AdvancePatron();
@@ -366,9 +366,10 @@ namespace TipsyXR
         {
             CancelActivity();
             ReleaseHands();
-            foreach (var vessel in glasses) vessel.ClearDrink();
-            if (shakerVessel && !Orders.IsPractice) shakerVessel.ClearDrink();
-            if (!Orders.IsPractice) ClearCutFruit();
+            if (Orders.IsPractice) Glass.ClearDrink();
+            else foreach (var vessel in glasses) vessel.ClearDrink();
+            if (shakerVessel) shakerVessel.ClearDrink();
+            ClearCutFruit();
             ReturnPropsHome();
             RefillHouseBottles();
         }

@@ -9,9 +9,12 @@ namespace TipsyXR.Gameplay
     {
         Hidden,
         Greeting,
-        FindGin,
-        PourGin,
-        ServeGin,
+        FindIngredients,
+        FillShaker,
+        Shake,
+        PourBack,
+        AddLemon,
+        Serve,
         Complete
     }
 
@@ -21,16 +24,17 @@ namespace TipsyXR.Gameplay
         const string SeenKey = "TipsyXR.Tutorial.FirstPatron.v1";
 
         OrderManager orders;
-        DrinkVessel glass;
-        Grabbable gin;
+        DrinkVessel glass, shaker;
+        Grabbable gin, rum;
         OrderManager.Ticket? previousOrder;
         DrinkMix previousDrink;
         bool useHands;
         bool retryRequiresReset;
         string retryHint;
-        int displayedFill = -1;
+        bool guideDismissed;
 
         public event Action Changed;
+        internal event Action PracticeEnding;
         public PatronStage Stage { get; private set; }
         public bool Visible => Stage != PatronStage.Hidden;
         public bool CanSkip => Visible && Stage != PatronStage.Complete;
@@ -38,19 +42,22 @@ namespace TipsyXR.Gameplay
         public string Body { get; private set; } = string.Empty;
         public string ActionLabel { get; private set; } = string.Empty;
 
-        public void Configure(OrderManager orderManager, DrinkVessel vessel, PourBottle ginBottle, bool controllerMode)
+        public void Configure(OrderManager orderManager, DrinkVessel vessel, PourBottle ginBottle, PourBottle rumBottle, bool controllerMode)
         {
             if (orders) orders.OrderServed -= OnOrderServed;
             orders = orderManager ? orderManager : throw new ArgumentNullException(nameof(orderManager));
             glass = vessel ? vessel : throw new ArgumentNullException(nameof(vessel));
             if (!ginBottle) throw new ArgumentNullException(nameof(ginBottle));
+            if (!rumBottle) throw new ArgumentNullException(nameof(rumBottle));
             gin = ginBottle.GetComponent<Grabbable>();
+            rum = rumBottle.GetComponent<Grabbable>();
             useHands = controllerMode;
             orders.OrderServed += OnOrderServed;
 
             bool resumeUnfinishedTutorial = orders.HasRestoredSnapshot && orders.IsGinTutorial && !orders.CurrentOrderComplete;
             if (orders.HasRestoredSnapshot && !resumeUnfinishedTutorial) MarkSeen();
-            if (resumeUnfinishedTutorial || PlayerPrefs.GetInt(SeenKey) == 0)
+            if (resumeUnfinishedTutorial || (!orders.HasRestoredSnapshot && orders.IsGinTutorial && !orders.CurrentOrderComplete) ||
+                (!orders.HasRestoredSnapshot && PlayerPrefs.GetInt(SeenKey) == 0))
             {
                 StartLesson();
                 return;
@@ -65,7 +72,7 @@ namespace TipsyXR.Gameplay
             switch (Stage)
             {
                 case PatronStage.Greeting:
-                    ShowFindGin();
+                    ShowFindIngredients();
                     Synchronize();
                     break;
                 case PatronStage.Complete:
@@ -77,8 +84,12 @@ namespace TipsyXR.Gameplay
         public void Skip()
         {
             if (!CanSkip) return;
-            MarkSeen();
-            FinishLesson();
+            if (orders.IsPractice) FinishLesson();
+            else
+            {
+                guideDismissed = true;
+                Hide();
+            }
         }
 
         public void Replay()
@@ -90,14 +101,28 @@ namespace TipsyXR.Gameplay
             StartLesson(practice: true);
         }
 
+        internal void ResumeGuide()
+        {
+            if (!guideDismissed || !orders.IsGinTutorial || orders.CurrentOrderComplete) return;
+            guideDismissed = false;
+            ShowFindIngredients();
+            Synchronize();
+        }
+
         void Update() => Synchronize();
 
         public void UseGlass(DrinkVessel vessel)
         {
             glass = vessel;
-            displayedFill = -1;
             Synchronize();
         }
+
+        public void UseShaker(DrinkVessel vessel) => shaker = vessel;
+
+        internal static bool HasReturnedShake(DrinkMix mix) => mix != null && mix.TotalMl > .1f && mix.ProcessingTags.Contains("shaken");
+
+        internal static bool AtTutorialFill(DrinkMix mix, RecipeDefinition recipe) => mix != null &&
+            mix.FillRatio >= recipe.IdealFillRatio - .02f;
 
         public void Synchronize()
         {
@@ -109,15 +134,17 @@ namespace TipsyXR.Gameplay
             }
 
             var mix = glass.Mix;
-            mix.Ingredients.TryGetValue("gin", out float ginAmount);
-            bool holdsGin = gin && gin.IsHeld;
-            if (Stage == PatronStage.Greeting && !holdsGin && ginAmount <= 0f) return;
+            var inShaker = shaker ? shaker.Mix : null;
+            bool holdsIngredient = (gin && gin.IsHeld) || (rum && rum.IsHeld);
+            float shakerMl = inShaker?.TotalMl ?? 0f;
+            if (Stage == PatronStage.Greeting && !holdsIngredient && mix.TotalMl <= 0f && shakerMl <= 0f) return;
 
             if (retryRequiresReset)
             {
-                if (mix.TotalMl > .001f)
+                if (mix.TotalMl > .001f || shakerMl > .001f)
                 {
-                    SetCard(PatronStage.FindGin, "RETRY / RESET DRINK", "Use RESET DRINK on the tools card.\nThen make a fresh pour of gin.");
+                    SetCard(PatronStage.FindIngredients, "RETRY / RESET DRINK",
+                        "Use RESET DRINK on the tools card.\nThen pour equal parts gin and rum.");
                     return;
                 }
 
@@ -125,70 +152,92 @@ namespace TipsyXR.Gameplay
                 retryHint = null;
             }
 
-            float targetFill = orders.CurrentRecipe.IdealFillRatio;
-            if (ginAmount / mix.CapacityMl >= targetFill - .02f)
+            var recipe = orders.CurrentRecipe;
+            if (HasReturnedShake(mix) && AtTutorialFill(mix, recipe))
             {
                 retryHint = null;
-                string guidance = useHands
-                    ? "Set the bottle down. Middle-pinch\nthe glass. Turn back to Shark.\nOpen the pinch over SERVE."
-                    : "Bring the bottle upright. Turn back\nto Shark and release over SERVE.";
-                SetCard(PatronStage.ServeGin, "3 / SERVE SHARK", guidance);
+                if (mix.Garnishes.Contains(OrderManager.TutorialSlice))
+                {
+                    const string guidance = "Turn back to Shark with the glass.\nRelease it over SERVE.";
+                    SetCard(PatronStage.Serve, "5 / SERVE SHARK", guidance);
+                }
+                else SetCard(PatronStage.AddLemon, "4 / ADD A LEMON SLICE",
+                    "Use the knife to slice a lemon.\nPick up the slice from the board.\nRelease it above the shaken glass.");
                 return;
             }
 
-            if (holdsGin || ginAmount > 0f)
+            if (HasReturnedShake(inShaker))
             {
-                int fill = Mathf.FloorToInt(mix.FillRatio * 20f) * 5;
-                if (Stage == PatronStage.PourGin && fill == displayedFill) return;
-                displayedFill = fill;
-                string input = useHands ? "Set a shelf glass on the counter.\nTilt gin above its opening." : "Set a shelf glass down.\nHold T to pour gin into it.";
-                SetCard(PatronStage.PourGin, "2 / POUR GIN", WithRetry($"{input}\nFill {fill}%   Aim for {targetFill * 100f:0}%."));
+                SetCard(PatronStage.PourBack, "3 / POUR INTO A GLASS", useHands
+                    ? "Set an empty glass upright.\nTip the shaker over its opening."
+                    : "Set an empty glass upright.\nHold T to tip the shaker into it.");
                 return;
             }
 
-            ShowFindGin();
+            if (shakerMl > 0f && HasRecipeBlend(inShaker) && AtTutorialFill(inShaker, recipe))
+            {
+                SetCard(PatronStage.Shake, "2 / SHAKE THE DRINK", useHands
+                    ? "Hold the shaker and move it\nback and forth in the green zone."
+                    : "Drag the shaker back and forth\nor alternate Q and E in the green.");
+                return;
+            }
+
+            if (HasReturnedShake(mix))
+            {
+                SetCard(PatronStage.PourBack, "3 / POUR INTO A GLASS", "Bring the shaken batch to the fill\nline. If it ran short, reset it.");
+                return;
+            }
+
+            if (holdsIngredient || mix.TotalMl > 0f || shakerMl > 0f)
+            {
+                string input = useHands ? "Tilt each bottle to pour." : "Hold T to pour each bottle.";
+                SetCard(PatronStage.FillShaker, "1 / FILL THE SHAKER", WithRetry(
+                    $"{input}\nPour equal gin and rum to {recipe.IdealFillRatio * 100f:0}%.\nUse the shaker or tip in a glass."));
+                return;
+            }
+
+            ShowFindIngredients();
         }
+
+        internal static bool HasRecipeBlend(DrinkMix mix) => mix != null &&
+            mix.Ingredients.ContainsKey("gin") && mix.Ingredients.ContainsKey("rum");
 
         void StartLesson(bool practice = false)
         {
             if (practice || !orders.IsGinTutorial) orders.StartGinTutorial(practice);
             retryRequiresReset = false;
             retryHint = null;
-            displayedFill = -1;
+            guideDismissed = false;
             string guidance = useHands
-                ? "I'd like a straight gin.\nPoint at TAKE ORDER. Touch your\nindex finger to your thumb."
-                : "Hey! I'd like a straight gin.\nThe ticket by my seat has the recipe.";
+                ? "Shaken gin and rum with lemon.\nPoint at TAKE ORDER. Touch your\nindex finger to your thumb."
+                : "Shaken gin and rum with lemon.\nClick TAKE ORDER to see how.";
             SetCard(PatronStage.Greeting, "SHARK / FIRST ORDER", guidance, "TAKE ORDER");
         }
 
-        void ShowFindGin()
+        void ShowFindIngredients()
         {
             string cue = useHands
-                ? "GIN is on the rear shelf. Point at it\nand touch your middle finger\nto your thumb."
-                : "GIN is on the rear shelf.\nClick and hold the green bottle.";
-            if (retryHint == null)
-                cue += useHands ? "\nKeep pinching to hold it." : "\nYou can leave the glass on the bar.";
-            SetCard(PatronStage.FindGin, "1 / PICK UP GIN", WithRetry(cue));
+                ? "Gin and rum are on the rear shelf.\nTouch your middle finger to your\nthumb to pick up a bottle."
+                : "Gin and rum are on the rear shelf.\nClick and hold a bottle.";
+            SetCard(PatronStage.FindIngredients, "1 / FIND GIN AND RUM", WithRetry(cue));
         }
 
         string WithRetry(string instructions) => retryHint == null ? instructions : retryHint + "\n" + instructions;
 
         void OnOrderServed(ScoreResult result)
         {
-            if (!CanSkip || !orders.IsGinTutorial) return;
+            if ((!CanSkip && !guideDismissed) || !orders.IsGinTutorial) return;
             if (result.IsSatisfactory)
             {
                 MarkSeen();
-                SetCard(PatronStage.Complete, "SHARK / ORDER SERVED", "Nice pour! Check new tickets for\nthe ratios and any finishes.",
+                SetCard(PatronStage.Complete, "SHARK / ORDER SERVED", "Nice work. Check the next tickets\nfor their ratios and finishes.",
                     previousOrder == null ? "NEXT ORDER" : "RETURN TO ORDER");
                 return;
             }
 
-            retryRequiresReset = result.IngredientDeduction > .01f || result.OverflowDeduction > .01f
-                || result.FinishDeduction > .01f;
-            retryHint = retryRequiresReset ? null : "Add more gin, then serve again.";
-            displayedFill = -1;
-            if (Stage == PatronStage.Greeting) ShowFindGin();
+            retryRequiresReset = result.IngredientDeduction > .39f || result.OverflowDeduction > .10f;
+            retryHint = retryRequiresReset ? null : "Check the ticket before serving.";
+            if (Stage == PatronStage.Greeting) ShowFindIngredients();
             Synchronize();
         }
 
@@ -199,6 +248,7 @@ namespace TipsyXR.Gameplay
             if (previousDrink != null) glass.Mix.CopyFrom(previousDrink);
             else glass.ClearDrink();
             previousDrink = null;
+            if (orders.IsPractice) PracticeEnding?.Invoke();
             if (resume.HasValue) orders.RestoreTicket(resume.Value);
             else if (orders.IsGinTutorial) orders.NextOrder();
             Hide();

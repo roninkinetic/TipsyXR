@@ -10,23 +10,23 @@ The Unity bar keeps the original booth layout, pixel-art patrons, labelled bottl
 
 VR and MR share the same bar, drink, and current order. Both modes are on the Bar Setup card, which shows the active mode. At launch, the first tracked headset pose places the bar in front of the player at the saved height. TipsyXR restores the chosen mode on a tracked headset. The room stays visible until the Meta passthrough layer is ready. If passthrough stops, the opaque room returns while the app tries to recover it.
 
-The Unity bar includes all five Godot minigames. Shark orders the tutorial gin, the ten regular patrons rotate through service, and winning a fishing round brings in Angle or Fishman. Species-specific recipes wait for an eligible patron. **Recipes** opens to the current ticket and lets players browse the current menu, including ingredient ratios and required finishes. The Guide explains preparation labels and offers first-order practice and minigame lessons.
+The Unity bar includes all five Godot minigames. Shark opens each new shift with equal parts gin and rum. Shake it, pour it into a serving glass, then cut a lemon slice. Pick the slice up from the board and set it on the drink before serving. The front ticket identifies which patron is ordering. After Shark's drink, regulars arrive across four seats and take turns ordering. Winning a fishing round brings in Angle or Fishman ahead of the regulars, and species-specific recipes wait for an eligible patron. **Recipes** opens to the current ticket and its ingredient ratios and finishes. The Guide explains preparation labels and offers first-order practice and minigame lessons.
 
-The shift resumes from a local checkpoint with its current patron, ticket, prepared drinks, shaker contents, cut fruit, bottle stock, cash, adaptive pace, and any fish patron waiting to be seated. Shark's replay uses a separate practice drink and keeps the saved shift. Active minigame rounds can be restarted after relaunch, and rewards already credited to the drink or stock are saved. Ice and garnishes appear on the glass using the original sprites, and the spectral finish uses the original cyan and violet palette.
+The shift resumes from a local checkpoint with its patron lineup, current ticket, prepared drinks, shaker contents, cut fruit, bottle stock, cash, adaptive pace, and any fish patron waiting to be seated. Shark's replay uses separate practice contents and keeps the saved shift. Active minigame rounds can be restarted after relaunch, and rewards already credited to the drink or stock are saved. Ice and garnishes appear on the glass using the original sprites, and the spectral finish uses the original cyan and violet palette.
 
 The original **Piano Saxophone** plays during bar service. The **Audio** card also offers **Piano Solo 1** and **Shop Theme**. Point at either volume slider, pinch thumb to index finger and drag left or right. The mix previews while you drag and saves each slider independently. Original cues cover selection, glass pickup, pouring, the shaker, cutting and shaving, blood collection, patron arrivals, and payouts.
 
 ### Adaptive service pace
 
-A new shift starts at **Steady** after the tutorial. Three quick, accurate first-attempt orders move the pace one step faster. Two preparation-heavy orders or repeated incorrect submissions can slow it. The service card shows the current preparation goal, the time until the next patron, and the reason when the pace changes. Goals allow more time for recipes with extra steps. Orders stay open when the goal elapses, and the preparation clock pauses for help cards, tracking interruptions, long idle gaps, and the tutorial.
+A new shift starts at **Steady** after the tutorial. Three quick, accurate first-attempt orders move the pace one step faster. Two preparation-heavy orders or repeated incorrect submissions can slow it. The service card shows the current preparation goal, the time until the next order, and the reason when the pace changes. Goals allow more time for recipes with extra steps. Orders stay open when the goal elapses, and the preparation clock pauses for help cards, tracking interruptions, long idle gaps, and the tutorial.
 
-| Pace | Base preparation goal | Next patron after service |
+| Pace | Base preparation goal | Patron arrival and next-order delay |
 | --- | ---: | ---: |
 | Relaxed | 105 seconds | 13 seconds |
 | Steady | 80 seconds | 8 seconds |
 | Busy | 65 seconds | 5 seconds |
 
-**Next Order** seats the next patron immediately after a successful serve. **Skip Order** advances from an open ticket.
+**Next Order** takes the next patron's ticket immediately after a successful serve. **Skip Order** advances from an open regular ticket.
 
 ### Menu difficulty
 
@@ -45,7 +45,7 @@ Each larger menu includes the recipes from the smaller menus. Changes apply to t
 | Minigame | Quest interaction and reward |
 | --- | --- |
 | Shake | Pour bottles directly into the shaker, or fill a glass and tip it into the shaker. With two different ingredients in the shaker, pick it up and use short back-and-forth strokes. Stay in the green zone until the gold bar fills, then tip the shaker over a glass. |
-| Lemon cutting | Pick up the knife or select **CUT HALF** or **CUT SLICE**. Lower the blade until the gold contact ring appears, then cut straight through the dotted guide. Pick up the finished fruit from the tray and release it over the chosen glass when the fruit glows green. |
+| Lemon cutting | Pick up the knife or select **CUT HALF** or **CUT SLICE**. Lower the blade until the gold contact ring appears, then cut straight through the dotted guide. Pick up the cut fruit from the board and release it over the chosen glass when the fruit glows green. |
 | Ice shaving | Pick up the 3D shaver and use short strokes along the remaining green rim. Keep the red core intact to add ice. |
 | Fishing | Pick up the rod to start the round. Select **REEL** with your free hand when the needle reaches gold. Five successful reels attract a fish patron. |
 | Blood collection | Select **COLLECT BLOOD** on the drink shelf. Point at each drop and pinch thumb to index finger while its moving ring is gold. Successful hits credit the bottle immediately, including when leaving the round early. |

@@ -13,7 +13,7 @@ namespace TipsyXR
         void BuildCutFruitTray(Transform prep)
         {
             cutFruitTray = Child("Cut fruit tray", prep);
-            cutFruitTray.localPosition = new Vector3(-.140f, .932f, .503f);
+            cutFruitTray.localPosition = new Vector3(-.175f, .932f, .503f);
             Shape("Fruit tray base", PrimitiveType.Cube, cutFruitTray, Vector3.zero,
                 new Vector3(.214f, .014f, .074f), dark, false);
             var label = Child("Cut fruit label", cutFruitTray);
@@ -42,9 +42,13 @@ namespace TipsyXR
                     cutFruit[slot] = null;
                     SelectGlass(vessel);
                     SaveCheckpoint();
-                }, () => !Orders.IsPractice);
+                }, canPlace: vessel => garnish != OrderManager.TutorialSlice || !Orders.IsGinTutorial || CanGarnishTutorialGlass(vessel),
+                blockedMessage: "Place the slice on a glass filled with the shaken drink.");
             return cutFruit[slot];
         }
+
+        bool CanGarnishTutorialGlass(DrinkVessel vessel) => vessel && !vessel.IsShaker && vessel.IsLiquidAvailable &&
+            PatronTutorial.HasReturnedShake(vessel.Mix) && PatronTutorial.AtTutorialFill(vessel.Mix, Orders.CurrentRecipe);
 
         string[] CaptureCutFruit()
         {
@@ -54,11 +58,12 @@ namespace TipsyXR
             return garnishes.Count > 0 ? garnishes.ToArray() : null;
         }
 
-        void RestoreCutFruit()
+        void RestoreCutFruit() => RestoreCutFruit(resumedShift?.CutFruit);
+
+        void RestoreCutFruit(string[] garnishes)
         {
-            if (resumedShift?.CutFruit == null) return;
-            for (int i = 0; i < resumedShift.CutFruit.Length && i < cutFruit.Length; i++)
-                PutCutFruitOnTray(resumedShift.CutFruit[i]);
+            if (garnishes == null) return;
+            for (int i = 0; i < garnishes.Length && i < cutFruit.Length; i++) PutCutFruitOnTray(garnishes[i]);
         }
 
         void ClearCutFruit()

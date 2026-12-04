@@ -122,17 +122,42 @@ namespace TipsyXR.Tests
             Assert.That(Vector3.Distance(prop.Body.position, TrayHome), Is.LessThan(.001f));
         }
 
+        [Test]
+        public void AFirstOrderSliceWaitsForAnEligibleGlassAndNeverTargetsTheShaker()
+        {
+            var glass = Glass(new Vector3(.15f, 1.02f, .61f));
+            var shaker = Glass(new Vector3(.40f, 1.02f, .61f), isShaker: true);
+            var pickup = Fruit("lemon_sliced", new[] { glass, shaker },
+                canPlace: vessel => vessel.Mix.ProcessingTags.Contains("shaken"));
+            var prop = pickup.GetComponent<Grabbable>();
+            var hand = Hold(prop);
+
+            ReleaseAt(hand, shaker.Mouth.position + Vector3.up * .04f);
+            Assert.That(shaker.Mix.Garnishes, Is.Empty);
+            Assert.That(pickup.IsConsumed, Is.False);
+
+            hand = Hold(prop);
+            ReleaseAt(hand, glass.Mouth.position + Vector3.up * .04f);
+            Assert.That(glass.Mix.Garnishes, Is.Empty);
+            Assert.That(pickup.IsConsumed, Is.False);
+
+            glass.Mix.AddProcessing("shaken");
+            hand = Hold(prop);
+            ReleaseAt(hand, glass.Mouth.position + Vector3.up * .04f);
+            Assert.That(glass.Mix.Garnishes, Is.EqualTo(new[] { "lemon_sliced" }));
+        }
+
         CutGarnishPickup Fruit(string id, DrinkVessel[] glasses, Action<DrinkVessel> onPlaced = null,
-            Func<bool> isAvailable = null)
+            Func<bool> isAvailable = null, Func<DrinkVessel, bool> canPlace = null)
         {
             var pickup = (CutGarnishPickup)SpawnPickup.Invoke(null, new object[] { null, TrayHome, null, id,
-                glasses, new Action<string>(message => feedback = message), onPlaced, isAvailable });
+                glasses, new Action<string>(message => feedback = message), onPlaced, isAvailable, canPlace, null });
             Assert.That(pickup, Is.Not.Null);
             objects.Add(pickup.gameObject);
             return pickup;
         }
 
-        DrinkVessel Glass(Vector3 position)
+        DrinkVessel Glass(Vector3 position, bool isShaker = false)
         {
             var item = Create("Service glass");
             item.transform.position = position;
@@ -141,7 +166,7 @@ namespace TipsyXR.Tests
             rim.SetParent(item.transform, false);
             rim.localPosition = Vector3.up * .10f;
             var glass = item.AddComponent<DrinkVessel>();
-            glass.Initialize(250f, "shot", mouth: rim);
+            glass.Initialize(250f, isShaker ? "shaker" : "shot", mouth: rim, isShaker: isShaker);
             glass.MouthRadius = .056f;
             return glass;
         }
