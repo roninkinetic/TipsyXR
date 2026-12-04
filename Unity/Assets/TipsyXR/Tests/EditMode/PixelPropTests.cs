@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Reflection;
 using NUnit.Framework;
 using TipsyXR.Gameplay;
 using TipsyXR.Interaction;
@@ -54,6 +55,45 @@ namespace TipsyXR.Tests
             picture.FaceViewer();
             Assert.That(picture.transform.localPosition, Is.EqualTo(Vector3.zero));
             Assert.That(Vector3.Dot(picture.transform.up, Vector3.up), Is.GreaterThan(.999f));
+        }
+
+        [Test]
+        public void HeldBottleRollDoesNotSnapWhenTheCameraUpAngleWraps()
+        {
+            var viewer = CreateViewer();
+            var bottle = Create("Bottle");
+            var grab = bottle.AddComponent<Grabbable>();
+            var spout = Create("Spout").transform;
+            spout.SetParent(bottle.transform, false);
+            Assert.That(PixelProp.AddBottle(bottle.transform, viewer, "gin", .135f, .29f,
+                Vector3.up * .01f, spout), Is.True);
+            var picture = bottle.GetComponentInChildren<PixelProp>();
+            var hand = Create("Hand").AddComponent<XRHand>();
+            Assert.That(hand.TryGrab(grab, alignToGrip: false), Is.True);
+
+            var direction = new Vector3(0f, .94f, -Mathf.Sqrt(1f - .94f * .94f));
+            var up = Vector3.ProjectOnPlane(Vector3.up, direction).normalized;
+            viewer.transform.position = .4f * direction;
+            viewer.transform.rotation = Quaternion.LookRotation(-direction, Quaternion.AngleAxis(179f, direction) * up);
+            picture.FaceViewer();
+            Quaternion beforeWrap = picture.transform.rotation;
+
+            viewer.transform.rotation = Quaternion.LookRotation(-direction, Quaternion.AngleAxis(-179f, direction) * up);
+            var advance = typeof(PixelProp).GetMethod("FaceViewer", BindingFlags.Instance | BindingFlags.NonPublic,
+                null, new[] { typeof(float) }, null);
+            Assert.That(advance, Is.Not.Null);
+            object[] frame = { 1f / 72f };
+            advance.Invoke(picture, frame);
+
+            Assert.That(Quaternion.Angle(beforeWrap, picture.transform.rotation), Is.InRange(1f, 8f));
+            Assert.That(Vector3.Dot(-picture.transform.forward, direction), Is.GreaterThan(.999f));
+            Assert.That(Vector3.Distance(picture.transform.TransformPoint(spout.localPosition), spout.position), Is.LessThan(.00001f));
+
+            for (int step = 0; step < 24; step++) advance.Invoke(picture, frame);
+            Quaternion settled = picture.transform.rotation;
+            advance.Invoke(picture, frame);
+            Assert.That(Quaternion.Angle(settled, picture.transform.rotation), Is.LessThan(.1f));
+            Assert.That(Quaternion.Angle(beforeWrap, settled), Is.GreaterThan(40f));
         }
 
         [Test]

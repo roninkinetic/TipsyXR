@@ -23,7 +23,7 @@ namespace TipsyXR
             var paper = Child("Audio settings", root);
             paper.localPosition = new Vector3(-.52f, 1.59f, 1.02f);
             paper.localRotation = Quaternion.Euler(0, 13f, 0);
-            Card(paper, "Audio paper", new Vector2(.55f, .45f), cream);
+            Card(paper, "Audio paper", AudioCardSize, cream);
             Text("Audio title", paper, new Vector3(0, .178f, -.019f), "AUDIO", .048f, Ink);
             musicTrackButton = Button(paper, "", new Vector3(0, .111f, -.021f), NextSoundtrack, .39f, .055f);
             musicSlider = AddVolumeSlider(paper, "MUSIC", .027f, audio.MusicVolume,
@@ -37,6 +37,7 @@ namespace TipsyXR
             Text("Volume instructions", paper, new Vector3(0, -.112f, -.019f),
                 ControllerMode ? "Point, index pinch and drag" : "Click and drag", .030f, Ink);
             Button(paper, "CLOSE", new Vector3(0, -.169f, -.021f), ToggleAudioSettings, .19f, .054f);
+            AddMenuInputHint(paper, -.216f, .028f, movable: true);
             audioCard = paper.gameObject;
             RefreshAudioSettings();
             audioCard.SetActive(false);

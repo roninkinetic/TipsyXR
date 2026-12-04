@@ -13,6 +13,7 @@ namespace TipsyXR.Presentation
     {
         const string ArtRoot = "Upstream/Pixel/";
         const int MaximumLiquidLayers = 8;
+        const float BottleRollSpeed = 540f;
         static readonly int ArtTextureId = Shader.PropertyToID("_MainTex");
         static readonly int ArtRectId = Shader.PropertyToID("_ArtRect");
         static readonly int GlassTextureId = Shader.PropertyToID("_GlassTex");
@@ -37,6 +38,7 @@ namespace TipsyXR.Presentation
         Color shownColor;
         int shownLayerCount;
         bool shownSpectral;
+        bool wasHeld;
 
         public static bool AddBottle(Transform body, Camera viewer, string ingredientId, float width,
             float height, Vector3 localCenter, Transform spout = null)
@@ -151,7 +153,9 @@ namespace TipsyXR.Presentation
             if (vessel) UpdateFill();
         }
 
-        public void FaceViewer()
+        public void FaceViewer() => FaceViewer(Time.unscaledDeltaTime);
+
+        void FaceViewer(float deltaTime)
         {
             var body = transform.parent;
             if (!viewer || !body) return;
@@ -160,10 +164,20 @@ namespace TipsyXR.Presentation
             {
                 var localHeadUp = body.InverseTransformDirection(viewer.transform.up);
                 var rotation = HeldArtRotation(localView.normalized, localHeadUp);
+                if (!vessel && wasHeld)
+                {
+                    // Follow the face direction immediately, then ease only the sprite's roll.
+                    // The bottle's tilt and spout still come from the tracked body each frame.
+                    Quaternion previous = transform.localRotation;
+                    var followFace = Quaternion.FromToRotation(previous * Vector3.forward, rotation * Vector3.forward) * previous;
+                    rotation = Quaternion.RotateTowards(followFace, rotation, BottleRollSpeed * Mathf.Min(deltaTime, .03f));
+                }
+                wasHeld = true;
                 transform.SetLocalPositionAndRotation(openingAnchor - rotation * openingAnchor, rotation);
                 return;
             }
 
+            wasHeld = false;
             transform.localPosition = Vector3.zero;
             localView.y = 0;
             if (localView.sqrMagnitude < .0025f) return;

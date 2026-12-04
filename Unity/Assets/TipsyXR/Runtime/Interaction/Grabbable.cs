@@ -18,6 +18,7 @@ namespace TipsyXR.Interaction
         public XRHand Owner { get; private set; }
         public bool IsHeld => Owner != null;
         public bool AllowRemoteGrab;
+        internal bool UseBottleGrip { get; set; }
         public float MaximumThrowSpeed = 3f;
         public float MaximumAngularSpeed = 10f;
         public event Action<Grabbable> Acquired;
@@ -27,14 +28,14 @@ namespace TipsyXR.Interaction
         Vector3 homePosition, grabOffset;
         Quaternion homeRotation, grabRotation;
         Vector3 gripPosition;
-        Quaternion gripRotation;
+        Quaternion gripRotation, filteredHandRotation;
         Transform homeParent;
         Func<Pose, Pose> heldPoseConstraint;
         RestingSurfacePlacement restingSurfaces;
         BoxCollider restingFootprint;
         bool previousKinematic, previousGravity;
         CollisionDetectionMode previousCollisionMode;
-        bool hasHome, hasGripPose, parked;
+        bool hasHome, hasGripPose, parked, trackedBottleGrip;
 
         void Awake() { cachedBody = GetComponent<Rigidbody>(); }
         void Start() { if (!hasHome) CaptureHome(); }
@@ -74,6 +75,8 @@ namespace TipsyXR.Interaction
         {
             if (!isActiveAndEnabled || hand == null || Owner != null || (fromDistance && !AllowRemoteGrab)) return false;
             Owner = hand;
+            trackedBottleGrip = UseBottleGrip && !hand.IsSimulated;
+            filteredHandRotation = hand.transform.rotation;
             // A placement may have moved the body before the next interpolation update.
             Vector3 position = parked ? Body.position : transform.position;
             Quaternion rotation = parked ? Body.rotation : transform.rotation;
@@ -118,11 +121,26 @@ namespace TipsyXR.Interaction
             return heldPoseConstraint != null ? heldPoseConstraint(pose) : pose;
         }
 
-        public Quaternion GetTrackedRotation() => Owner ? Owner.transform.rotation * grabRotation : transform.rotation;
+        internal void UpdateTrackedGrip(float deltaTime)
+        {
+            if (trackedBottleGrip)
+                filteredHandRotation = Quaternion.Slerp(filteredHandRotation, Owner.transform.rotation,
+                    1f - Mathf.Exp(-deltaTime / .025f));
+        }
 
-        public Vector3 GetTrackedPoint(Vector3 localPoint) => Owner
-            ? Owner.transform.TransformPoint(grabOffset) + GetTrackedRotation() * Vector3.Scale(localPoint, transform.lossyScale)
-            : transform.TransformPoint(localPoint);
+        public Quaternion GetTrackedRotation() => Owner
+            ? (trackedBottleGrip ? filteredHandRotation : Owner.transform.rotation) * grabRotation
+            : transform.rotation;
+
+        public Vector3 GetTrackedPoint(Vector3 localPoint)
+        {
+            if (!Owner) return transform.TransformPoint(localPoint);
+            var hand = Owner.transform;
+            Vector3 origin = trackedBottleGrip
+                ? hand.position + filteredHandRotation * Vector3.Scale(grabOffset, hand.lossyScale)
+                : hand.TransformPoint(grabOffset);
+            return origin + GetTrackedRotation() * Vector3.Scale(localPoint, transform.lossyScale);
+        }
 
         public void Release(Vector3 velocity, Vector3 angularVelocity) => Release(velocity, angularVelocity, false);
 

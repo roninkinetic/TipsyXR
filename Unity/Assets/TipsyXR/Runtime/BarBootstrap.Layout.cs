@@ -181,12 +181,13 @@ namespace TipsyXR
             var tools = Child("Prep controls", prepStation);
             tools.localPosition = new Vector3(.54f, 1.69f, .89f);
             tools.localRotation = Quaternion.Euler(0, -16f, 0);
-            Card(tools, "Prep controls paper", new Vector2(.31f, .31f), cream);
+            Card(tools, "Prep controls paper", new Vector2(.31f, .37f), cream);
             Text("Prep tools title", tools, new Vector3(0, .116f, -.016f), "PREP TOOLS", .036f, Ink);
             Button(tools, "FINISHES", new Vector3(0, .054f, -.02f), ToggleFinishes, .244f, .052f);
             Button(tools, "MINIGAMES", new Vector3(0, -.010f, -.02f), ToggleActivityMenu, .244f, .052f);
             Button(tools, "RESET DRINK", new Vector3(0, -.074f, -.02f), ResetDrink, .244f, .052f);
             Text("Return to service", tools, new Vector3(0, -.124f, -.016f), "TURN BACK TO SERVE", .024f, Ink);
+            AddMenuInputHint(tools, -.161f, .027f);
             finishDrawer = BuildGarnishCard(prepStation);
         }
     }

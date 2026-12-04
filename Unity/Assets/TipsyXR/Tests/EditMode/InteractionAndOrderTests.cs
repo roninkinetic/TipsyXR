@@ -58,6 +58,91 @@ namespace TipsyXR.Tests
         }
 
         [Test]
+        public void BottleGripWaitsForAConfirmedOpening()
+        {
+            var confirm = typeof(XRHand).GetMethod("ConfirmBottleGrip", BindingFlags.Static | BindingFlags.NonPublic);
+            float openSince = -1f;
+            bool Check(bool pinched, bool bottle, float time)
+            {
+                object[] args = { pinched, bottle, time, openSince };
+                bool held = (bool)confirm.Invoke(null, args);
+                openSince = (float)args[3];
+                return held;
+            }
+
+            Assert.That(Check(false, true, 1f), Is.True);
+            Assert.That(Check(false, true, 1.028f), Is.True);
+            Assert.That(Check(true, true, 1.035f), Is.True);
+            Assert.That(Check(false, true, 1.042f), Is.True);
+            Assert.That(Check(false, true, 1.100f), Is.False);
+            Assert.That(Check(false, false, 1.110f), Is.False);
+        }
+
+        [Test]
+        public void NearbyAcquisitionPrefersThePropAtThePinchedFingers()
+        {
+            var hand = Create("Tracked hand").AddComponent<XRHand>();
+            hand.transform.position = new Vector3(40f, 6f, 35f);
+            var closerToPalm = Create("Near the palm").AddComponent<Grabbable>();
+            closerToPalm.transform.position = hand.transform.position - Vector3.forward * .06f;
+            closerToPalm.gameObject.AddComponent<BoxCollider>().size = Vector3.one * .08f;
+            var atPinch = Create("At the pinch").AddComponent<Grabbable>();
+            atPinch.transform.position = hand.transform.position + Vector3.forward * .13f;
+            atPinch.gameObject.AddComponent<BoxCollider>().size = Vector3.one * .08f;
+            typeof(XRHand).GetField("trackedGripPoint", BindingFlags.Instance | BindingFlags.NonPublic)
+                .SetValue(hand, atPinch.transform.position);
+            Physics.SyncTransforms();
+
+            Assert.That(hand.TryGrabNearest(), Is.True);
+            Assert.That(hand.HeldObject, Is.SameAs(atPinch));
+        }
+
+        [Test]
+        public void BottleAimAssistCanReachSpriteEdgeAndRespectsASolidDivider()
+        {
+            var hand = Create("Bottle reach hand").AddComponent<XRHand>();
+            hand.transform.position = new Vector3(42f, 6f, 35f);
+            var bottle = Create("Bottle").AddComponent<Grabbable>();
+            bottle.transform.position = hand.transform.position + new Vector3(.062f, 0f, 1f);
+            bottle.gameObject.AddComponent<BoxCollider>().size = new Vector3(.086f, .28f, .086f);
+            bottle.AllowRemoteGrab = true;
+            typeof(Grabbable).GetProperty("UseBottleGrip", BindingFlags.Instance | BindingFlags.NonPublic)
+                .SetValue(bottle, true);
+            var divider = Create("Divider").AddComponent<BoxCollider>();
+            divider.transform.position = hand.transform.position + Vector3.forward * .6f;
+            divider.size = new Vector3(.4f, .4f, .06f);
+            Physics.SyncTransforms();
+
+            Assert.That(hand.TryGrabRemote(), Is.False);
+            divider.enabled = false;
+            Physics.SyncTransforms();
+            Assert.That(hand.TryGrabRemote(), Is.True);
+            Assert.That(hand.HeldObject, Is.SameAs(bottle));
+        }
+
+        [Test]
+        public void TrackedBottleTiltStartsSmoothlyAndReachesFullWristMotion()
+        {
+            var hand = Create("Tracked hand").AddComponent<XRHand>();
+            var bottle = Create("Tracked bottle").AddComponent<Grabbable>();
+            typeof(Grabbable).GetProperty("UseBottleGrip", BindingFlags.Instance | BindingFlags.NonPublic)
+                .SetValue(bottle, true);
+            var update = typeof(Grabbable).GetMethod("UpdateTrackedGrip", BindingFlags.Instance | BindingFlags.NonPublic);
+            Assert.That(hand.TryGrab(bottle), Is.True);
+
+            var tilt = Quaternion.Euler(128f, 0f, 0f);
+            hand.transform.rotation = tilt;
+            update.Invoke(bottle, new object[] { .014f });
+            Assert.That(Quaternion.Angle(Quaternion.identity, bottle.GetTrackedRotation()), Is.InRange(20f, 90f));
+            for (int i = 0; i < 8; i++) update.Invoke(bottle, new object[] { .014f });
+            Assert.That(Quaternion.Angle(tilt, bottle.GetTrackedRotation()), Is.LessThan(1f));
+
+            hand.transform.rotation = Quaternion.identity;
+            for (int i = 0; i < 9; i++) update.Invoke(bottle, new object[] { .014f });
+            Assert.That(Quaternion.Angle(Quaternion.identity, bottle.GetTrackedRotation()), Is.LessThan(1f));
+        }
+
+        [Test]
         public void MirroredPalmsProvideTheSameGripOrientationForBothHands()
         {
             var input = typeof(XRHand).Assembly.GetType("TipsyXR.Interaction.TrackedHandInput", true);

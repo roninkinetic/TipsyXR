@@ -196,6 +196,7 @@ namespace TipsyXR
             collider.size = new Vector3(.086f, .28f, .086f);
             var grab = bottle.gameObject.AddComponent<Grabbable>();
             grab.AllowRemoteGrab = true;
+            grab.UseBottleGrip = true;
             stationProps.Add(grab);
             grab.Body.mass = .4f;
             grab.Body.centerOfMass = new Vector3(0, -.05f, 0);
@@ -242,6 +243,7 @@ namespace TipsyXR
             Button(panel, "AUDIO", new Vector3(-.131f, -.190f, -.02f), ToggleAudioSettings, .110f, .057f, BarAudio.Cue.Pause);
             Button(panel, "MENU", new Vector3(-.009f, -.190f, -.02f), ToggleMenuDifficulty, .110f, .057f);
             Button(panel, "RESTOCK", new Vector3(.126f, -.190f, -.02f), RestockStation, .136f, .057f);
+            AddMenuInputHint(panel, -.247f);
             BuildAudioSettings(root);
             BuildMenuDifficulty(root);
 
@@ -260,6 +262,7 @@ namespace TipsyXR
             Text("Prep direction", actions, new Vector3(0, -.058f, -.016f), "TURN AROUND\nTO PREPARE DRINKS", .035f, Ink);
             Button(actions, "GUIDE", new Vector3(-.071f, -.152f, -.02f), ToggleGuide, .127f, .054f);
             Button(actions, "RECIPES", new Vector3(.071f, -.152f, -.02f), ToggleRecipeBook, .143f, .054f);
+            AddMenuInputHint(actions, -.197f, .027f);
             BuildPrepControls();
             BuildRecipeBook(root);
         }
@@ -293,6 +296,7 @@ namespace TipsyXR
                 Glass.Mix.HasIce = false;
                 FinishMessage("Finishes cleared");
             }, .37f, .048f);
+            AddMenuInputHint(tray, -.209f, .026f);
             tray.gameObject.SetActive(false);
             return tray.gameObject;
         }

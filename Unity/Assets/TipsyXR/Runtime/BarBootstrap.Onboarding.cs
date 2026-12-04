@@ -9,7 +9,7 @@ namespace TipsyXR
     {
         PatronTutorial patronTutorial;
         GameObject patronCard, prepLessonCard, guide, finishDrawer;
-        TextMesh patronHeading, patronBody, prepHeading, prepLessonBody;
+        TextMesh patronHeading, patronBody, patronInputHint, prepHeading, prepLessonBody;
         WorldButton patronContinue, patronSkip;
 
         static bool ControllerMode => Application.isMobilePlatform || XRSettings.isDeviceActive
@@ -20,13 +20,14 @@ namespace TipsyXR
             var card = Child("Shark's first order lesson", root);
             card.localPosition = new Vector3(-.14f, 2.10f, 1.24f);
             card.localRotation = Quaternion.Euler(-7f, 5f, 0);
-            Card(card, "First order paper", new Vector2(.59f, .34f), cream);
+            Card(card, "First order paper", new Vector2(.59f, .37f), cream);
             patronCard = card.gameObject;
             patronHeading = Text("Lesson heading", card, new Vector3(0, .121f, -.016f), "", .050f, Ink);
             patronBody = Text("What Shark says", card, new Vector3(0, .031f, -.017f), "", .043f, Ink);
             patronTutorial = gameObject.AddComponent<PatronTutorial>();
             patronContinue = Button(card, "TAKE ORDER", new Vector3(-.090f, -.104f, -.02f), () => patronTutorial.Continue(), .31f, .059f);
             patronSkip = Button(card, "SKIP", new Vector3(.162f, -.104f, -.02f), () => patronTutorial.Skip(), .135f, .059f);
+            patronInputHint = AddMenuInputHint(card, -.157f);
 
             var prepCard = Child("Shark prep lesson", prepStation);
             prepCard.localPosition = new Vector3(-.43f, 2.055f, 1.02f);
@@ -55,6 +56,7 @@ namespace TipsyXR
             patronContinue.gameObject.SetActive(!string.IsNullOrEmpty(patronTutorial.ActionLabel));
             patronContinue.SetLabel(patronTutorial.ActionLabel);
             patronSkip.gameObject.SetActive(patronTutorial.CanSkip);
+            patronInputHint.gameObject.SetActive(patronContinue.gameObject.activeSelf || patronTutorial.CanSkip);
         }
 
         GameObject BuildGuide(Transform root)
@@ -83,6 +85,7 @@ namespace TipsyXR
             Button(sheet, "REPLAY PATRON", new Vector3(-.248f, -.229f, -.02f), ReplayPatron, .235f, .061f);
             Button(sheet, "MINIGAME LESSONS", new Vector3(.028f, -.229f, -.02f), ReplayActivityLesson, .292f, .061f);
             Button(sheet, "CLOSE", new Vector3(.289f, -.229f, -.02f), ToggleGuide, .161f, .061f);
+            AddMenuInputHint(sheet, -.277f, movable: true);
             sheet.gameObject.SetActive(false);
             return sheet.gameObject;
         }

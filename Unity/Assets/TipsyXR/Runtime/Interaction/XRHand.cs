@@ -20,8 +20,12 @@ namespace TipsyXR.Interaction
         public Vector3 Velocity { get; private set; }
         public Vector3 AngularVelocity { get; private set; }
         public event Action<XRHand> TriggerPressed;
+        internal bool IsSimulated => simulation;
 
         const float GripTrackingGrace = .18f;
+        const float BottleReleaseDelay = .052f;
+        const float NearbyBottleRetryWindow = .14f;
+        const float BottleAimTolerance = .028f;
         readonly Collider[] nearby = new Collider[32];
         readonly InteractionRay selectionRay = new InteractionRay();
         readonly TrackedHandInput handInput = new TrackedHandInput();
@@ -30,9 +34,10 @@ namespace TipsyXR.Interaction
         bool lastGrip, lastTrigger, previousPoseValid;
         bool gripNeedsRelease, triggerNeedsRelease, paused, focusLost;
         Ray? trackedAim;
+        Vector3? trackedGripPoint;
         bool simulation, simulatedGrip, simulatedTrigger;
         bool recoveringGrip;
-        float lastGripSample;
+        float lastGripSample, bottleOpenSince = -1f, retryNearbyBottleUntil;
         IXRDragSelectable dragTarget;
 
         Ray Aim => trackedAim ?? new Ray(transform.position, transform.forward);
@@ -48,6 +53,7 @@ namespace TipsyXR.Interaction
             bool grip, trigger;
             bool gripAvailable = true, triggerAvailable = true;
             trackedAim = null;
+            trackedGripPoint = null;
             if (simulation)
             {
                 grip = simulatedGrip;
@@ -66,14 +72,16 @@ namespace TipsyXR.Interaction
                 {
                     recoveringGrip = false;
                     triggerNeedsRelease = true;
-                    if (!sample.Grip) InterruptInput();
+                    if (!sample.Grip && (!HeldObject || !HeldObject.UseBottleGrip)) InterruptInput();
                 }
-                grip = sample.Grip;
+                grip = ConfirmBottleGrip(sample.Grip, HeldObject && HeldObject.UseBottleGrip,
+                    Time.unscaledTime, ref bottleOpenSince);
                 trigger = sample.Select;
                 gripAvailable = sample.GripAvailable;
                 triggerAvailable = sample.SelectAvailable;
-                if (gripAvailable && grip) lastGripSample = Time.unscaledTime;
+                if (gripAvailable && sample.Grip) lastGripSample = Time.unscaledTime;
                 ApplyTrackedPose(sample);
+                if (HeldObject) HeldObject.UpdateTrackedGrip(Time.unscaledDeltaTime);
             }
 
             IsTracked = true;
@@ -92,13 +100,24 @@ namespace TipsyXR.Interaction
             else if (grip && !lastGrip && dragTarget == null)
             {
                 startedGrip = TryGrabNearest() || (!simulation && TryGrabRemote());
+                if (!startedGrip && !simulation) retryNearbyBottleUntil = Time.unscaledTime + NearbyBottleRetryWindow;
             }
-            else if (!grip && lastGrip) DropHeld();
+            else if (grip && !HeldObject && !simulation && dragTarget == null &&
+                Time.unscaledTime < retryNearbyBottleUntil && !(triggerAvailable && trigger && !lastTrigger))
+            {
+                startedGrip = TryGrabNearest(bottlesOnly: true);
+            }
+            else if (!grip && lastGrip)
+            {
+                retryNearbyBottleUntil = 0f;
+                DropHeld();
+            }
 
             if (!triggerAvailable) triggerNeedsRelease = true;
             else if (triggerNeedsRelease) triggerNeedsRelease = trigger;
             else if (trigger && !lastTrigger && !startedGrip)
             {
+                retryNearbyBottleUntil = 0f;
                 if (!HeldObject) SelectRay(beginDrag: true);
                 else TriggerPressed?.Invoke(this);
             }
@@ -110,6 +129,8 @@ namespace TipsyXR.Interaction
         void ApplyTrackedPose(TrackedHandInput.Sample sample)
         {
             var palm = sample.Palm;
+            if (sample.GripAvailable)
+                trackedGripPoint = TrackingOrigin ? TrackingOrigin.TransformPoint(sample.GripPoint) : sample.GripPoint;
             if (!TrackingOrigin)
             {
                 transform.SetPositionAndRotation(palm.position, palm.rotation);
@@ -123,6 +144,7 @@ namespace TipsyXR.Interaction
         void HandleTrackingGap()
         {
             EndDrag();
+            bottleOpenSince = -1f;
             if (HeldObject && Time.unscaledTime - lastGripSample <= GripTrackingGrace)
             {
                 // A covered finger can briefly lose tracking in a held pose. Keep the last safe pose.
@@ -134,6 +156,17 @@ namespace TipsyXR.Interaction
             }
             else if (IsTracked || HeldObject) InterruptInput();
             else if (Pointer) Pointer.enabled = false;
+        }
+
+        internal static bool ConfirmBottleGrip(bool pinched, bool holdingBottle, float now, ref float openSince)
+        {
+            if (pinched || !holdingBottle)
+            {
+                openSince = -1f;
+                return pinched;
+            }
+            if (openSince < 0f) openSince = now;
+            return now - openSince < BottleReleaseDelay;
         }
 
         void UpdateVelocity()
@@ -157,18 +190,21 @@ namespace TipsyXR.Interaction
             previousPoseValid = true;
         }
 
-        public bool TryGrabNearest()
+        public bool TryGrabNearest() => TryGrabNearest(bottlesOnly: false);
+
+        bool TryGrabNearest(bool bottlesOnly)
         {
             if (HeldObject) return false;
-            int count = Physics.OverlapSphereNonAlloc(transform.position, GrabRadius, nearby,
+            Vector3 point = trackedGripPoint ?? transform.position;
+            int count = Physics.OverlapSphereNonAlloc(point, GrabRadius, nearby,
                 InteractionLayers, QueryTriggerInteraction.Ignore);
             Grabbable nearest = null;
             float bestDistance = float.PositiveInfinity;
             for (int i = 0; i < count; i++)
             {
                 var candidate = nearby[i].GetComponentInParent<Grabbable>();
-                if (!candidate || !candidate.isActiveAndEnabled || candidate.IsHeld) continue;
-                float distance = (nearby[i].ClosestPoint(transform.position) - transform.position).sqrMagnitude;
+                if (!candidate || !candidate.isActiveAndEnabled || candidate.IsHeld || (bottlesOnly && !candidate.UseBottleGrip)) continue;
+                float distance = (nearby[i].ClosestPoint(point) - point).sqrMagnitude;
                 if (distance < bestDistance) { nearest = candidate; bestDistance = distance; }
             }
             return TryGrab(nearest);
@@ -176,15 +212,23 @@ namespace TipsyXR.Interaction
 
         public bool TryGrabRemote()
         {
-            if (HeldObject || RemoteGrabDistance <= 0f ||
-                !Physics.Raycast(Aim, out var hit, RemoteGrabDistance, InteractionLayers, QueryTriggerInteraction.Ignore)) return false;
-            return TryGrab(hit.collider.GetComponentInParent<Grabbable>(), fromDistance: true);
+            if (HeldObject || RemoteGrabDistance <= 0f) return false;
+            var ray = Aim;
+            bool hitDirectly = Physics.Raycast(ray, out var hit, RemoteGrabDistance, InteractionLayers, QueryTriggerInteraction.Ignore);
+            if (hitDirectly && TryGrab(hit.collider.GetComponentInParent<Grabbable>(), fromDistance: true)) return true;
+
+            // A bottle sprite extends beyond its collision box. Keep the first solid surface blocking the grab.
+            float reach = hitDirectly ? hit.distance : RemoteGrabDistance;
+            if (!Physics.SphereCast(ray, BottleAimTolerance, out hit, reach, InteractionLayers, QueryTriggerInteraction.Ignore)) return false;
+            var bottle = hit.collider.GetComponentInParent<Grabbable>();
+            return bottle && bottle.UseBottleGrip && TryGrab(bottle, fromDistance: true);
         }
 
         public bool TryGrab(Grabbable item, bool alignToGrip = true, bool fromDistance = false)
         {
             if (HeldObject || !item || !item.TryAcquire(this, alignToGrip, fromDistance)) return false;
             HeldObject = item;
+            retryNearbyBottleUntil = 0f;
             return true;
         }
 
@@ -265,10 +309,13 @@ namespace TipsyXR.Interaction
             if (HeldObject) HeldObject.ResetHome();
             IsTracked = false;
             recoveringGrip = false;
+            bottleOpenSince = -1f;
+            retryNearbyBottleUntil = 0f;
             gripNeedsRelease = triggerNeedsRelease = true;
             previousPoseValid = false;
             Velocity = AngularVelocity = Vector3.zero;
             trackedAim = null;
+            trackedGripPoint = null;
             if (Pointer) Pointer.enabled = false;
         }
 

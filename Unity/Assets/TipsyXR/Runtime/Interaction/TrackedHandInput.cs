@@ -18,6 +18,7 @@ namespace TipsyXR.Interaction
         {
             public Pose Palm;
             public Ray Aim;
+            public Vector3 GripPoint;
             public bool Grip, Select, GripAvailable, SelectAvailable;
         }
 
@@ -53,7 +54,11 @@ namespace TipsyXR.Interaction
             sample.GripAvailable = TryPose(hand, XRHandJointID.MiddleTip, out var middleTip) && thumbTracked;
             sample.SelectAvailable = TryPose(hand, XRHandJointID.IndexTip, out var indexTip) && thumbTracked;
             bool fingertipsTracked = sample.GripAvailable && sample.SelectAvailable;
-            if (sample.GripAvailable) sample.Grip = IsPinching(thumbTip.position, middleTip.position, gripping);
+            if (sample.GripAvailable)
+            {
+                sample.Grip = IsPinching(thumbTip.position, middleTip.position, gripping);
+                sample.GripPoint = (thumbTip.position + middleTip.position) * .5f;
+            }
             if (sample.SelectAvailable) sample.Select = IsPinching(thumbTip.position, indexTip.position, selecting);
 
             // The grab point stays near the fingers through opening and closing. Tool angles follow the palm.

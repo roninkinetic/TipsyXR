@@ -50,6 +50,7 @@ namespace TipsyXR
             Button(page, "THIS ORDER", new Vector3(.022f, -.241f, -.021f), OpenOrderRecipe, .198f, .062f);
             Button(page, "MENU", new Vector3(.194f, -.241f, -.021f), ToggleMenuDifficulty, .112f, .062f);
             Button(page, "CLOSE", new Vector3(.326f, -.241f, -.021f), ToggleRecipeBook, .130f, .062f);
+            AddMenuInputHint(page, -.291f, movable: true);
             recipeCard = page.gameObject;
             recipeCard.SetActive(false);
         }

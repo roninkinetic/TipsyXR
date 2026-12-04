@@ -39,17 +39,19 @@ namespace TipsyXR
             ActivityButton(menu, "FISH", "Minigames/fish", -.097f, -.051f, Activity.Fishing);
             ActivityButton(menu, "BLOOD", "Minigames/blood", .097f, -.051f, Activity.Blood);
             Button(menu, "CLOSE", new Vector3(0, -.139f, -.02f), ToggleActivityMenu, .24f, .054f);
+            AddMenuInputHint(menu, -.190f);
             activityMenu = menu.gameObject;
             activityMenu.SetActive(false);
 
             var card = Child("Minigame lesson", root);
             card.localPosition = new Vector3(-.43f, 1.65f, .78f);
             card.localRotation = Quaternion.Euler(0, 14, 0);
-            Card(card, "Minigame lesson paper", new Vector2(.53f, .35f), wheat);
+            Card(card, "Minigame lesson paper", new Vector2(.53f, .39f), wheat);
             activityTitle = Text("Minigame lesson title", card, new Vector3(0, .129f, -.019f), "", .047f, Ink);
             activityBody = Text("Minigame instructions", card, new Vector3(0, .027f, -.019f), "", .036f, Ink);
             activityStart = Button(card, "TRY IT", new Vector3(-.084f, -.117f, -.021f), StartActivity, .25f, .060f);
             Button(card, "BACK", new Vector3(.142f, -.117f, -.021f), LeaveActivity, .142f, .060f);
+            AddMenuInputHint(card, -.170f);
             activityCard = card.gameObject;
             activityCard.SetActive(false);
 

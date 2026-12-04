@@ -72,8 +72,8 @@ Desktop preview starts without an XR loader. For a connected Quest Link headset,
 
 ### Quest hand tracking
 
-- Enable hand tracking on the headset and put down the controllers. For controls posted on the bar, aim and pinch thumb to index finger to select a button.
-- Turn the back of your left hand toward you and tap **MENU** with your right index finger. Touch the buttons on the game menu to select a mode or open difficulty, the guide, or audio. Open **Menu Difficulty > Recipes** for the recipe book. Tap the wrist button again to close the menu.
+- Enable hand tracking on the headset and put down the controllers. Menus posted on the bar say **Point & Pinch to Click**. Aim and pinch thumb to index finger to select a button.
+- Turn the back of your left hand toward you and tap **MENU** with your right index finger. When a centered menu says **Touch to Click**, use your fingertip on its buttons. The Audio sliders use a point, pinch, and drag gesture. Open **Menu Difficulty > Recipes** for the recipe book. Tap the wrist button again to close the menu.
 - The white hands use Unity XR Hands’ articulated Meta Quest sample meshes at 20% opacity. The meshes import locally from the pinned package.
 - Pinch thumb to middle finger to pick up a prop. Aim first to pull a nearby bottle or glass into your hand from its shelf. Open that pinch to release the prop.
 - Release a bottle or glass close to a counter or shelf to set it upright. Parked drinks stay in place when bumped and can be picked up again.

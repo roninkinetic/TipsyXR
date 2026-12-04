@@ -48,6 +48,7 @@ namespace TipsyXR
             Button(paper, "RECIPES", new Vector3(-.172f, -.155f, -.021f), ToggleRecipeBook, .175f, .055f);
             Button(paper, "AUDIO", new Vector3(0, -.155f, -.021f), ToggleAudioSettings, .142f, .055f);
             Button(paper, "CLOSE", new Vector3(.172f, -.155f, -.021f), ToggleMenuDifficulty, .150f, .055f);
+            AddMenuInputHint(paper, -.205f, movable: true);
             menuCard = paper.gameObject;
             RefreshMenuDifficulty();
             menuCard.SetActive(false);

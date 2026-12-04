@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using TipsyXR.Interaction;
 using TipsyXR.UI;
 using TipsyXR.XR;
@@ -10,6 +11,8 @@ namespace TipsyXR
         const float GameMenuDistance = .50f;
         const float GameMenuScale = GameMenuDistance / .66f;
         static readonly Vector2 GameMenuSize = new Vector2(.59f, .45f);
+        static readonly Vector2 AudioCardSize = new Vector2(.55f, .48f);
+        readonly Dictionary<GameObject, TextMesh> movableMenuHints = new();
         Transform gameMenuAnchor;
         GameObject gameMenuMain, centeredGamePage;
         BoxCollider gameMenuBacking;
@@ -41,7 +44,7 @@ namespace TipsyXR
             Button(paper, "GUIDE", new Vector3(-.135f, -.118f, -.02f), ToggleGuide, .246f, .062f);
             Button(paper, "CLOSE", new Vector3(.135f, -.118f, -.02f), CloseGameMenu, .246f, .062f);
             Text("Game menu input", paper, new Vector3(0f, -.185f, -.018f),
-                ControllerMode ? "TOUCH A BUTTON" : "CLICK A BUTTON", .028f, Ink);
+                MenuInputLabel(touch: true), .033f, Ink);
 
             gameMenuMain = paper.gameObject;
             gameMenuBacking = gameMenuAnchor.gameObject.AddComponent<BoxCollider>();
@@ -114,6 +117,7 @@ namespace TipsyXR
                 centeredGamePage = page;
                 page.transform.SetParent(gameMenuAnchor, false);
                 page.transform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
+                if (movableMenuHints.TryGetValue(page, out var hint)) hint.text = MenuInputLabel(touch: true);
                 page.SetActive(true);
                 gameMenuTouch.ShowPage(page);
                 SetGameMenuBacking(CenteredPageSize(page));
@@ -132,13 +136,27 @@ namespace TipsyXR
         {
             if (!centeredGamePage) return;
             centeredGamePage.SetActive(false);
+            if (movableMenuHints.TryGetValue(centeredGamePage, out var hint)) hint.text = MenuInputLabel();
             centeredGamePagePose.Restore(centeredGamePage.transform);
             centeredGamePage = null;
         }
 
+        TextMesh AddMenuInputHint(Transform card, float y, float size = .030f, bool movable = false)
+        {
+            var hint = Text("Menu input hint", card, new Vector3(0f, y, -.018f), MenuInputLabel(), size, Ink);
+            if (movable) movableMenuHints.Add(card.gameObject, hint);
+            return hint;
+        }
+
+        static string MenuInputLabel(bool touch = false)
+        {
+            if (!ControllerMode) return "Click a Button";
+            return touch ? "Touch to Click" : "Point & Pinch to Click";
+        }
+
         Vector2 CenteredPageSize(GameObject page)
         {
-            if (page == audioCard) return new Vector2(.55f, .45f);
+            if (page == audioCard) return AudioCardSize;
             if (page == menuCard) return new Vector2(.61f, .46f);
             if (page == guide) return new Vector2(.85f, .59f);
             return new Vector2(.85f, .62f);

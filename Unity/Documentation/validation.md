@@ -3,7 +3,7 @@
 Validated on December 4, 2026 with Unity **6000.5.10f1**.
 
 - Unity script compilation passed.
-- The EditMode suite passed **116 tests** with zero failures or skips. The tap tests cover opening, filling a glass held by the other hand, draining without a held glass, releasing, and restocking. The sink tests check that the stream follows the rendered rim, stops when the glass leaves the basin, and splashes inside the basin. Placement tests cover the correct shelf height, upright alignment, adjacent glasses, re-grips, drops away from a surface, and the tracked release pose used by the sink and serving zone.
+- The EditMode suite passed **121 tests** with zero failures or skips. The tap tests cover filling a glass held by the other hand, draining without a held glass, releasing, and restocking. The sink tests check that the stream follows the rendered rim, stops when the glass leaves the basin, and splashes inside the basin. Placement tests cover shelf height, upright alignment, adjacent glasses, re-grips, unsupported drops, and the tracked release pose. Bottle tests cover fingertip and aimed pickup, obstruction, brief pinch openings, forward and back tilt, and sprite alignment at the spout.
 - The original guided-order review verified tracked pouring and release-to-serve. The polish review verified Shark's source sprite, tutorial gin, and payout. It also seated all ten regulars and routed fishing rewards to Angle and Fishman.
 - The polish review verified playback of all three original tracks and the menu, settings, pour, pickup, and payout clips in Unity. The pour loop stopped on release.
 - Three fast, accurate orders changed Steady to Busy and brought the next patron in five seconds. Two incorrect serves returned the pace to Steady without replacing the active ticket or shortening its target. Two long preparations then changed Steady to Relaxed and scheduled the next patron in 13 seconds. The timer paused while the Audio card was open.
@@ -24,9 +24,9 @@ Validated on December 4, 2026 with Unity **6000.5.10f1**.
 - The tracked-tool review repeated fruit cutting and ice shaving with the new 3D knife and shaver. Hovering or flipping the knife registered no cuts. The valid strokes granted both lemon garnishes and an ice ball.
 - In the shaker's XR input path, slow strokes stayed below the green zone, fast strokes overshot, and a steady rhythm filled the gold bar and applied the shaken tag.
 - Play mode renders show the original activity sprites, the bartender's guide, the 3D tools, the vertical shake meter, ingredient bands in mixed drinks, and the uniform fill after shaking.
-- The Android development build produced an 88,928,235-byte `TipsyXR-Quest.apk` and compiled the pixel prop and translucent hand shaders for the player.
+- The Android development build produced an 88,927,468-byte `TipsyXR-Quest.apk` and compiled the pixel prop and translucent hand shaders for the player.
 - Package inspection verified the application ID `world.rke.tipsyxr`, version `0.1.0` (code `1`), ARM64, minimum API 32, target API 36, the VR launch category, required hand tracking with the Meta permission, and Quest 3 in the supported device list.
-- APK SHA-256 `44AD48CC68800BB61330674B8CC229A5E325AACF753D7438EF2F1F4D527875B2`.
+- APK SHA-256 `BF2FA75EFFC2D69F83AD09827DD0B033AF8612BF180ACB1AA70796E1FCB624F7`.
 - The fork preserves all files inherited from `c2a7cf213cbc944cd9b19c0ea2f0d85ccf3927cc`. The separate original checkout is clean.
 
 The local APK is under `Builds/`. Unity screenshots are in `Builds/Menu-Review/` and `Builds/Layout-Review/`.
@@ -36,6 +36,8 @@ The local APK is under `Builds/`. Unity screenshots are in `Builds/Menu-Review/`
 The touch-menu APK ran on a physical Quest 3 with Oculus OpenXR and Vulkan. The wearer opened the wrist menu and used the centered touch controls to switch to Passthrough and back to Immersive VR. The log reported a running Meta camera, a tracking AR session and a transparent composition background in Passthrough. It recorded two visible tracked hand meshes and a hand-tracked pour at the rear counter. In steady five-second windows, Unity reported about 72 fps in both modes. Full-shift responsiveness, the complete set of hands-only minigames and compositor performance need a longer device run.
 
 The draft tap and revised sink APK installed and ran on the same Quest 3. Quest diagnostics recorded disposal by tipping a held glass in Immersive VR and a switch into and out of Passthrough. The Unity Play Mode review checked the stream and splash positions frame by frame. The APK with upright placement and the lower patron anchor also installed and cold-launched on that headset.
+
+A subsequent APK rejected Passthrough because Unity’s OpenXR feature refresh picked up an orphaned duplicate with Composition Layers disabled. The asset now contains only the settings and features referenced by the package. Android builds check the required composition, session, and camera features. On Quest 3, the repaired build entered Passthrough with a tracking Meta camera and a transparent composition background. The wearer confirmed the physical room was visible again.
 
 ## Quest device check
 
