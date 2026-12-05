@@ -10,6 +10,7 @@ namespace TipsyXR
     public sealed partial class BarBootstrap
     {
         const float GaugeWidth = .208f;
+        const float NoticeCharacterSize = .035f * 10f / 64f;
         static readonly Color WarningInk = new Color32(132, 48, 32, 255);
         static readonly Color ReadyInk = new Color32(39, 91, 51, 255);
         readonly List<Grabbable> stationProps = new();
@@ -25,15 +26,15 @@ namespace TipsyXR
             var updates = Child("Bar notices", root);
             updates.localPosition = new Vector3(.965f, 1.68f, 1.24f);
             updates.localRotation = Quaternion.Euler(0, 18f, 0);
-            Card(updates, "Notice paper", new Vector2(.55f, .164f), cream);
+            Card(updates, "Notice paper", new Vector2(.62f, .23f), cream);
             notification = Text("Notice", updates, new Vector3(0, 0, -.016f), "", .035f, Ink);
             notificationCard = updates.gameObject;
             notificationCard.SetActive(false);
 
             var prepUpdates = Child("Prep notices", prepStation);
-            prepUpdates.localPosition = new Vector3(.39f, 1.86f, 1.02f);
+            prepUpdates.localPosition = new Vector3(.34f, 1.99f, 1.02f);
             prepUpdates.localRotation = Quaternion.Euler(0, -12f, 0);
-            Card(prepUpdates, "Prep notice paper", new Vector2(.55f, .16f), cream);
+            Card(prepUpdates, "Prep notice paper", new Vector2(.62f, .23f), cream);
             prepNotification = Text("Prep notice", prepUpdates, new Vector3(0, 0, -.016f), "", .035f, Ink);
             prepNotificationCard = prepUpdates.gameObject;
             prepNotificationCard.SetActive(false);
@@ -69,8 +70,12 @@ namespace TipsyXR
         void FinishMessage(string message)
         {
             if (!notificationCard || string.IsNullOrWhiteSpace(message)) return;
-            notification.text = prepNotification.text = Wrap(message, 39);
-            notificationUntil = Time.unscaledTime + Mathf.Clamp(2.5f + message.Length / 17f, 4f, 9f);
+            string wrapped = Wrap(message, 39);
+            int lines = 1;
+            foreach (char character in wrapped) if (character == '\n') lines++;
+            notification.characterSize = prepNotification.characterSize = NoticeCharacterSize * Mathf.Min(1f, 6f / lines);
+            notification.text = prepNotification.text = wrapped;
+            notificationUntil = Time.unscaledTime + Mathf.Clamp(2.5f + message.Length / 17f, 4f, 12f);
             notificationCard.SetActive(true);
             prepNotificationCard.SetActive(true);
         }

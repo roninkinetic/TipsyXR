@@ -41,6 +41,7 @@ namespace TipsyXR
         TextMesh prepPatronName;
 
         static float PatronSeatX(int seat) => (seat - 1.5f) * .61f;
+        static string SeatCaption(int seat, string name) => $"{seat + 1}  {name}";
         SeatedOrder FocusedOrder => focusedPatronSeat >= 0 ? seatedOrders[focusedPatronSeat] : null;
         bool HasOpenTicket(int seat) => seatedOrders[seat] is { } order && !order.Ticket.Complete && !order.Patience.Expired;
         internal RecipeDefinition RecipeAtSeat(int seat) => HasOpenTicket(seat) ? seatedOrders[seat].Ticket.Recipe : null;
@@ -202,8 +203,9 @@ namespace TipsyXR
             focusedPatronSeat = seat >= 0 && HasOpenTicket(seat) ? seat : FindNextTicket(seat);
             var order = FocusedOrder;
             Orders.DisplayPatronTicket(order?.Ticket);
-            Orders.NamePatron(order?.Patron.DisplayName ?? "");
-            if (prepPatronName) prepPatronName.text = order?.Patron.DisplayName ?? "";
+            string name = order == null ? "" : SeatCaption(focusedPatronSeat, order.Patron.DisplayName);
+            Orders.NamePatron(name);
+            if (prepPatronName) prepPatronName.text = name;
             if (recipeCard && recipeCard.activeSelf) OpenOrderRecipe();
         }
 
@@ -227,8 +229,8 @@ namespace TipsyXR
                 var shark = PatronCatalog.Get(PatronCatalog.SharkId);
                 patronArt.Show(shark.Id);
                 patronArt.Speak();
-                Orders.NamePatron(shark.DisplayName);
-                prepPatronName.text = shark.DisplayName;
+                Orders.NamePatron(SeatCaption(SharkSeat, shark.DisplayName));
+                prepPatronName.text = SeatCaption(SharkSeat, shark.DisplayName);
                 audio?.Play(BarAudio.Cue.Entrance, patronArt.transform);
             }
             for (int i = 0; i < PatronSeatCount; i++)
@@ -254,13 +256,15 @@ namespace TipsyXR
                 var card = seatCards[i];
                 bool selected = i == focusedPatronSeat;
                 card.Edge.sharedMaterial = selected ? brass : paperEdge;
-                card.Name.text = order.Patron.DisplayName;
+                card.Name.text = SeatCaption(i, order.Patron.DisplayName);
                 card.Recipe.text = order.Ticket.Recipe.DisplayName;
                 string preparation = order.Ticket.Recipe.ProcessingTags.Contains("shaken") ? "SHAKEN" : "MIXED";
-                card.Hint.text = order.Ticket.Complete ? "SERVED" : preparation + (selected ? " / ON PREP TICKET" : " / VIEW TICKET");
+                card.Hint.text = order.Ticket.Complete ? "SERVED"
+                    : (order.Ticket.Result != null ? "CHECK DRINK" : preparation) + (selected ? " / ON PREP TICKET" : " / VIEW TICKET");
                 card.Button.interactable = !order.Ticket.Complete;
                 card.Meter.gameObject.SetActive(!order.Ticket.Complete);
             }
+            RefreshPrepTicketList();
             RefreshPatienceMeters();
         }
 

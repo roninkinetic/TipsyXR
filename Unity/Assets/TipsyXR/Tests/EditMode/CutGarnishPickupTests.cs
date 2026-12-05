@@ -12,6 +12,7 @@ namespace TipsyXR.Tests
     public sealed class CutGarnishPickupTests
     {
         static readonly MethodInfo SpawnPickup = typeof(CutGarnishPickup).GetMethod("Spawn", BindingFlags.Static | BindingFlags.NonPublic);
+        static readonly MethodInfo StockOlive = typeof(BarBootstrap).GetMethod("StockOlive", BindingFlags.Static | BindingFlags.NonPublic);
         static readonly Vector3 TrayHome = new(-.14f, .963f, .503f);
         readonly List<GameObject> objects = new();
         string feedback;
@@ -145,6 +146,38 @@ namespace TipsyXR.Tests
             hand = Hold(prop);
             ReleaseAt(hand, glass.Mouth.position + Vector3.up * .04f);
             Assert.That(glass.Mix.Garnishes, Is.EqualTo(new[] { "lemon_sliced" }));
+        }
+
+        [Test]
+        public void AnOliveReturnsToTheHolderAfterAMissAndRefillsAfterServing()
+        {
+            var holder = Create("Olive glass").transform;
+            holder.position = TrayHome;
+            Vector3 slot = new(.03f, .09f, -.01f);
+            var glass = Glass(new Vector3(.15f, 1.02f, .61f));
+            var shaker = Glass(new Vector3(.40f, 1.02f, .61f), isShaker: true);
+            var placed = new List<DrinkVessel>();
+            var olive = (CutGarnishPickup)StockOlive.Invoke(null, new object[] { holder, slot, null, new[] { glass, shaker },
+                new Action<string>(message => feedback = message), new Action<DrinkVessel>(placed.Add) });
+            Assert.That(olive, Is.Not.Null);
+
+            var hand = Hold(olive.GetComponent<Grabbable>());
+            ReleaseAt(hand, shaker.Mouth.position + Vector3.up * .04f);
+            Assert.That(shaker.Mix.Garnishes, Is.Empty);
+            Assert.That(holder.GetComponentInChildren<CutGarnishPickup>(), Is.SameAs(olive));
+            Assert.That(feedback, Does.Contain("returned to the olive glass"));
+
+            hand = Hold(olive.GetComponent<Grabbable>());
+            ReleaseAt(hand, glass.Mouth.position + Vector3.up * .04f);
+            Assert.That(glass.Mix.Garnishes, Is.EqualTo(new[] { "olive" }));
+            Assert.That(placed, Is.EqualTo(new[] { glass }));
+            Assert.That(olive.IsConsumed, Is.True);
+
+            var stock = holder.GetComponentsInChildren<CutGarnishPickup>();
+            Assert.That(stock.Length, Is.EqualTo(1));
+            Assert.That(stock[0], Is.Not.SameAs(olive));
+            Assert.That(stock[0].GarnishId, Is.EqualTo("olive"));
+            Assert.That(stock[0].transform.localPosition, Is.EqualTo(slot));
         }
 
         CutGarnishPickup Fruit(string id, DrinkVessel[] glasses, Action<DrinkVessel> onPlaced = null,

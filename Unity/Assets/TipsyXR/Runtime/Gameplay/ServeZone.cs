@@ -14,12 +14,14 @@ namespace TipsyXR.Gameplay
         readonly HashSet<DrinkVessel> dropped = new HashSet<DrinkVessel>();
         int placementRevision;
         Func<bool> canServe;
+        Func<bool> acceptsEmpty;
         Action<DrinkVessel> serve;
 
-        internal void RouteToSeat(Func<bool> seatHasTicket, Action<DrinkVessel> submitToSeat)
+        internal void RouteToSeat(Func<bool> seatHasTicket, Action<DrinkVessel> submitToSeat, Func<bool> reportEmptyGlass = null)
         {
             canServe = seatHasTicket;
             serve = submitToSeat;
+            acceptsEmpty = reportEmptyGlass;
             ClearPendingDrops();
         }
 
@@ -80,7 +82,7 @@ namespace TipsyXR.Gameplay
         public bool CanServeAtPlacement(DrinkVessel vessel)
         {
             if (!isActiveAndEnabled || !HasOpenTicket || !vessel || vessel.IsShaker ||
-                !vessel.IsLiquidAvailable || vessel.Mix.TotalMl <= .1f)
+                !vessel.IsLiquidAvailable || (vessel.Mix.TotalMl <= .1f && acceptsEmpty?.Invoke() != true))
                 return false;
             var body = vessel.Grab.Body;
             Vector3 placement = transform.InverseTransformPoint(body.position);

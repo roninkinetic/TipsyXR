@@ -30,13 +30,20 @@ namespace TipsyXR.Gameplay
         public string GarnishId { get; private set; }
         public bool IsHeld => grab && grab.IsHeld;
         public bool IsConsumed { get; private set; }
+        internal string ReturnLocation { get; set; } = "the counter";
 
         internal static CutGarnishPickup Spawn(Transform parent, Vector3 localPosition, Camera viewer, string garnishId,
             IReadOnlyList<DrinkVessel> glasses, Action<string> feedback, Action<DrinkVessel> onPlaced = null,
             Func<bool> isAvailable = null, Func<DrinkVessel, bool> canPlace = null, string blockedMessage = null)
         {
             if (string.IsNullOrEmpty(garnishId) || glasses == null) return null;
-            string label = garnishId == "lemon_half" ? "Lemon half" : garnishId == "lemon_sliced" ? "Lemon slice" : garnishId.Replace('_', ' ');
+            string label = garnishId switch
+            {
+                "lemon_half" => "Lemon half",
+                "lemon_sliced" => "Lemon slice",
+                "olive" => "Olive",
+                _ => garnishId.Replace('_', ' ')
+            };
             var prop = new GameObject(label + " pickup");
             prop.transform.SetParent(parent, false);
             prop.transform.localPosition = localPosition;
@@ -102,7 +109,7 @@ namespace TipsyXR.Gameplay
             var target = FindTarget(glasses, item.Body.position);
             if (!target)
             {
-                feedback?.Invoke("Garnish returned to the counter. Release it over a glass opening.");
+                feedback?.Invoke($"Garnish returned to {ReturnLocation}. Release it over a glass opening.");
                 return;
             }
             string blocked = BlockReason(target);

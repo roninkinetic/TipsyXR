@@ -43,7 +43,11 @@ namespace TipsyXR
             if (!ControllerMode) yield break;
             // A USB-launched Quest app can wait in the background until the headset is worn.
             while (!headsetPose.IsTracked) yield return null;
-            if (Modes.TryPlaceBarAtStartup()) ReturnPropsHome();
+            if (Modes.TryPlaceBarAtStartup())
+            {
+                roomScaleTravel.ResetReference();
+                ReturnPropsHome();
+            }
             if (Modes.PreferredMode == ExperienceMode.Passthrough) Modes.ApplyPreferredMode();
         }
 
@@ -101,8 +105,11 @@ namespace TipsyXR
 
             Modes = gameObject.AddComponent<ExperienceModeController>();
             Modes.Configure(HeadCamera, arCamera, shell.gameObject, BarRoot);
+            roomScaleTravel = gameObject.AddComponent<RoomScaleTravel>();
+            roomScaleTravel.Configure(headsetPose, offset, Modes);
             BuildOnboarding(BarRoot);
             BuildActivityStation(prepStation);
+            BuildOliveGlass(prepStation);
             RestoreShaker();
             RestoreCutFruit();
             BuildMenu(BarRoot);
@@ -138,6 +145,8 @@ namespace TipsyXR
             controller.TrackingOrigin = trackingSpace;
             controller.Pointer = pointer;
             controller.GrabRadius = .15f;
+            controller.RemoteGrabDistance = 3.10f;
+            controller.SelectDistance = 6f;
             TrackedHandVisual.Attach(trackingSpace, node);
             return controller;
         }
@@ -344,6 +353,7 @@ namespace TipsyXR
             CancelActivity();
             ReleaseHands();
             Modes.RecenterBar();
+            roomScaleTravel.ResetReference();
             ReturnPropsHome();
         }
 

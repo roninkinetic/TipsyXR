@@ -130,6 +130,92 @@ namespace TipsyXR.Domain
         private static float FiniteOrDefault(float value, float fallback, float minimum)
             => DomainMath.IsFinite(value) && value >= minimum ? value : fallback;
 
+        internal static (string Message, bool RequiresCorrection) DescribeCorrections(DrinkMix served, RecipeDefinition wanted)
+        {
+            var corrections = new List<string>();
+            var missing = new List<string>();
+            var extra = new List<string>();
+            Dictionary<string, float> have = DomainMath.Normalize(served.Ingredients);
+            Dictionary<string, float> want = DomainMath.Normalize(wanted.Ingredients);
+            if (wanted.RequireIngredientMatch)
+            {
+                foreach (string ingredient in want.Keys)
+                    if (!have.ContainsKey(ingredient)) missing.Add(DrinkName(ingredient));
+                foreach (string ingredient in have.Keys)
+                    if (!want.ContainsKey(ingredient)) extra.Add(DrinkName(ingredient));
+            }
+            bool correctIngredients = missing.Count == 0 && extra.Count == 0;
+
+            var wantedGarnishes = CountGarnishes(wanted.Garnishes);
+            var servedGarnishes = CountGarnishes(served.Garnishes);
+            var acceptedGarnishes = CleanSet(wanted.AcceptedGarnishes);
+            foreach (var garnish in wantedGarnishes)
+            {
+                servedGarnishes.TryGetValue(garnish.Key, out int amount);
+                if (amount < garnish.Value) missing.Add(GarnishCount(garnish.Key, garnish.Value - amount));
+            }
+            foreach (var garnish in servedGarnishes)
+            {
+                wantedGarnishes.TryGetValue(garnish.Key, out int amount);
+                if (garnish.Value > amount && !acceptedGarnishes.Contains(garnish.Key))
+                    extra.Add(GarnishCount(garnish.Key, garnish.Value - amount));
+            }
+            if (missing.Count > 0) corrections.Add($"Missing {string.Join(", ", missing)}.");
+            if (extra.Count > 0) corrections.Add($"Extra {string.Join(", ", extra)}.");
+
+            string glass = DomainMath.CleanId(wanted.RequiredGlass);
+            if (glass.Length > 0 && glass != DomainMath.CleanId(served.GlassType))
+                corrections.Add($"Use a {DrinkName(glass)} glass.");
+            if (wanted.IcePreference == IcePreference.Required && !served.HasIce) corrections.Add("Remember the ice.");
+            if (wanted.IcePreference == IcePreference.Forbidden && served.HasIce) corrections.Add("Extra ice. Serve without ice.");
+
+            var wantedPreparation = CleanSet(wanted.ProcessingTags);
+            var servedPreparation = CleanSet(served.ProcessingTags);
+            foreach (string tag in wantedPreparation)
+                if (!servedPreparation.Contains(tag))
+                    corrections.Add(tag == "shaken" ? "Finish the shaker round." : $"Missing the {DrinkName(tag)} finish.");
+            foreach (string tag in servedPreparation)
+                if (!wantedPreparation.Contains(tag))
+                    corrections.Add(tag == "shaken" ? "Serve this drink mixed." : $"Extra {DrinkName(tag)} finish.");
+
+            bool requiresCorrection = corrections.Count > 0;
+            if (wanted.RequireIngredientMatch && correctIngredients)
+            {
+                var ratios = new List<string>();
+                foreach (var ingredient in want)
+                    if (have.TryGetValue(ingredient.Key, out float actual) && Math.Abs(ingredient.Value - actual) >= .025f)
+                        ratios.Add($"{DrinkName(ingredient.Key)} {Percent(actual)} (aim {Percent(ingredient.Value)})");
+                if (ratios.Count > 0) corrections.Add($"Adjust {string.Join(", ", ratios)}.");
+            }
+
+            float idealFill = FiniteOrDefault(wanted.IdealFillRatio, .9f, 0f);
+            if (served.OverflowMl > .1f) corrections.Add($"The glass overflowed. Pour to the {Percent(idealFill)} mark.");
+            else if (served.FillRatio < idealFill - .02f)
+                corrections.Add($"Fill is {Percent(served.FillRatio)}. Aim for {Percent(idealFill)}.");
+            return (corrections.Count == 0 ? null : string.Join("\n", corrections), requiresCorrection);
+        }
+
+        private static string Percent(float ratio) => (ratio * 100f).ToString("0", CultureInfo.InvariantCulture) + "%";
+
+        private static string DrinkName(string id) => id switch
+        {
+            "lemon_sliced" => "lemon slice",
+            "lemon_half" => "lemon half",
+            _ => id.Replace('_', ' ')
+        };
+
+        private static string GarnishCount(string id, int count)
+        {
+            string name = DrinkName(id);
+            if (count != 1) name = name switch
+            {
+                "cherry" => "cherries",
+                "lemon half" => "lemon halves",
+                _ => name + "s"
+            };
+            return $"{count} {name}";
+        }
+
         private static HashSet<string> CleanSet(IEnumerable<string> values)
         {
             var result = new HashSet<string>(StringComparer.OrdinalIgnoreCase);

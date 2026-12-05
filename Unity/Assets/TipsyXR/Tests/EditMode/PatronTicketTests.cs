@@ -106,6 +106,105 @@ namespace TipsyXR.Tests
             Assert.That(Snapshot(CreateTicket(restored)).recipeId, Is.Not.EqualTo(Snapshot(seat).recipeId));
         }
 
+        [Test]
+        public void MissingOliveOnAnOtherwisePassingDrinkLeavesTheGlassForCorrection()
+        {
+            Assert.That(orders.SetRecipe("pawn"), Is.True);
+            var seat = typeof(OrderManager).GetMethod("CaptureTicket", InstanceMethod).Invoke(orders, null);
+            var glass = FilledGlass(orders.CurrentRecipe);
+            glass.Mix.Garnishes.Clear();
+            Assert.That(DrinkScorer.Score(glass.Mix, orders.CurrentRecipe).IsSatisfactory, Is.True);
+
+            Assert.That(Score(glass, seat, out var rejected), Is.True);
+            var rejection = Snapshot(rejected);
+            Assert.That(rejection.completed, Is.False);
+            Assert.That(rejection.feedback, Does.Contain("Missing 1 olive."));
+            Assert.That(glass.Mix.TotalMl, Is.EqualTo(225f));
+            Assert.That(orders.Cash, Is.Zero);
+
+            glass.Mix.Garnishes.Add("olive");
+            Assert.That(Score(glass, rejected, out var corrected), Is.True);
+            Assert.That(Snapshot(corrected).completed, Is.True);
+            Assert.That(orders.Cash, Is.EqualTo(15));
+            Assert.That(glass.Mix.TotalMl, Is.Zero);
+        }
+
+        [Test]
+        public void WrongContentsReportMissingAndExtraIngredientsAndGarnishCountsTogether()
+        {
+            Assert.That(orders.SetRecipe("cherry_bomb"), Is.True);
+            var seat = typeof(OrderManager).GetMethod("CaptureTicket", InstanceMethod).Invoke(orders, null);
+            var glass = FilledGlass(orders.CurrentRecipe);
+            glass.ClearDrink();
+            glass.Mix.AddLiquid("spirit", 112.5f);
+            glass.Mix.AddLiquid("vodka", 112.5f);
+            glass.Mix.Garnishes.AddRange(new[] { "lemon_sliced", "lemon_sliced" });
+
+            Assert.That(Score(glass, seat, out var rejected), Is.True);
+            var rejection = Snapshot(rejected);
+            Assert.That(rejection.completed, Is.False);
+            Assert.That(rejection.feedback, Does.Contain("Missing rum, 2 cherries."));
+            Assert.That(rejection.feedback, Does.Contain("Extra vodka, 2 lemon slices."));
+            Assert.That(rejection.feedback, Does.Contain("Finish the shaker round."));
+            Assert.That(glass.Mix.TotalMl, Is.EqualTo(225f));
+        }
+
+        [Test]
+        public void AnEmptyGlassAndWrongFillGetSpecificFeedback()
+        {
+            Assert.That(orders.SetRecipe("golden_shot"), Is.True);
+            var seat = typeof(OrderManager).GetMethod("CaptureTicket", InstanceMethod).Invoke(orders, null);
+            var glass = FilledGlass(orders.CurrentRecipe);
+            glass.ClearDrink();
+            Assert.That(Score(glass, seat, out var empty), Is.True);
+            Assert.That(Snapshot(empty).completed, Is.False);
+            Assert.That(Snapshot(empty).feedback, Does.Contain("The glass is empty."));
+
+            glass.Mix.AddLiquid("tequila", 90f);
+            glass.Mix.AddLiquid("whiskey", 35f);
+            Assert.That(Score(glass, empty, out var underfilled), Is.True);
+            var rejection = Snapshot(underfilled);
+            Assert.That(rejection.completed, Is.False);
+            Assert.That(rejection.feedback, Does.Contain("tequila 72% (aim 50%)"));
+            Assert.That(rejection.feedback, Does.Contain("Fill is 50%. Aim for 90%."));
+            Assert.That(orders.Cash, Is.Zero);
+        }
+
+        [Test]
+        public void WrongGlassAndUnexpectedFinishesBlockASeatWhileOptionalGarnishesAndRatiosCanPass()
+        {
+            var recipe = new RecipeDefinition { Id = "seat_test", RequiredGlass = "coupe", IcePreference = IcePreference.Forbidden };
+            recipe.Ingredients.Add("gin", .5f);
+            recipe.Ingredients.Add("rum", .5f);
+            recipe.ProcessingTags.Add("spectral");
+            recipe.AcceptedGarnishes.Add("olive");
+            orders.SetRecipe(recipe);
+            var seat = typeof(OrderManager).GetMethod("CaptureTicket", InstanceMethod).Invoke(orders, null);
+            var glass = FilledGlass(recipe);
+            glass.ClearDrink();
+            glass.Mix.AddLiquid("gin", 117f);
+            glass.Mix.AddLiquid("rum", 108f);
+            glass.Mix.HasIce = true;
+            glass.Mix.Garnishes.Add("olive");
+            glass.Mix.AddProcessing("shaken");
+
+            Assert.That(Score(glass, seat, out var rejected), Is.True);
+            var rejection = Snapshot(rejected);
+            Assert.That(rejection.completed, Is.False);
+            Assert.That(rejection.feedback, Does.Contain("Use a coupe glass."));
+            Assert.That(rejection.feedback, Does.Contain("Extra ice."));
+            Assert.That(rejection.feedback, Does.Contain("Missing the spectral finish."));
+            Assert.That(rejection.feedback, Does.Contain("Serve this drink mixed."));
+            Assert.That(rejection.feedback, Does.Not.Contain("Extra 1 olive"));
+
+            glass.Mix.GlassType = "coupe";
+            glass.Mix.HasIce = false;
+            glass.Mix.ProcessingTags.Clear();
+            glass.Mix.AddProcessing("spectral");
+            Assert.That(Score(glass, rejected, out var corrected), Is.True);
+            Assert.That(Snapshot(corrected).completed, Is.True);
+        }
+
         static object CreateTicket(OrderManager manager)
         {
             object[] arguments = { "human", null, false };

@@ -10,13 +10,15 @@ namespace TipsyXR
     {
         const float GameMenuDistance = .50f;
         const float GameMenuScale = GameMenuDistance / .66f;
-        static readonly Vector2 GameMenuSize = new Vector2(.59f, .45f);
+        static readonly Vector2 GameMenuSize = new Vector2(.59f, .55f);
         static readonly Vector2 AudioCardSize = new Vector2(.55f, .48f);
         readonly Dictionary<GameObject, TextMesh> movableMenuHints = new();
         Transform gameMenuAnchor;
         GameObject gameMenuMain, centeredGamePage;
         BoxCollider gameMenuBacking;
         TextMesh gameMenuMode;
+        WorldButton gameMenuWalk;
+        RoomScaleTravel roomScaleTravel;
         GameMenuTouch gameMenuTouch;
         CounterCardPose centeredGamePagePose;
 
@@ -30,20 +32,26 @@ namespace TipsyXR
             gameMenuTouch.Configure(LeftHand, RightHand);
             var paper = Child("Game menu", gameMenuAnchor);
             Card(paper, "Game menu paper", GameMenuSize, cream);
-            Text("Game menu heading", paper, new Vector3(0, .173f, -.018f), "GAME MENU", .055f, Ink);
-            gameMenuMode = Text("Game menu mode", paper, new Vector3(0, .110f, -.018f), "", .032f, Ink);
+            Text("Game menu heading", paper, new Vector3(0, .221f, -.018f), "GAME MENU", .055f, Ink);
+            gameMenuMode = Text("Game menu mode", paper, new Vector3(0, .157f, -.018f), "", .032f, Ink);
 
-            Button(paper, "IMMERSIVE VR", new Vector3(-.135f, .042f, -.02f),
+            Button(paper, "IMMERSIVE VR", new Vector3(-.135f, .087f, -.02f),
                 () => SetGameMenuMode(ExperienceMode.Immersive), .246f, .062f);
-            Button(paper, "PASSTHROUGH", new Vector3(.135f, .042f, -.02f),
+            Button(paper, "PASSTHROUGH", new Vector3(.135f, .087f, -.02f),
                 () => SetGameMenuMode(ExperienceMode.Passthrough), .246f, .062f);
-            Button(paper, "AUDIO", new Vector3(-.135f, -.038f, -.02f), ToggleAudioSettings, .246f, .062f);
-            var difficulty = Button(paper, "MENU DIFFICULTY", new Vector3(.135f, -.038f, -.02f),
+            Button(paper, "AUDIO", new Vector3(-.135f, .007f, -.02f), ToggleAudioSettings, .246f, .062f);
+            var difficulty = Button(paper, "MENU DIFFICULTY", new Vector3(.135f, .007f, -.02f),
                 ToggleMenuDifficulty, .246f, .062f);
             difficulty.label.characterSize *= .90f;
-            Button(paper, "GUIDE", new Vector3(-.135f, -.118f, -.02f), ToggleGuide, .246f, .062f);
-            Button(paper, "CLOSE", new Vector3(.135f, -.118f, -.02f), CloseGameMenu, .246f, .062f);
-            Text("Game menu input", paper, new Vector3(0f, -.185f, -.018f),
+            Button(paper, "PLACE BAR", new Vector3(-.135f, -.073f, -.02f), () =>
+            {
+                CloseGameMenu();
+                Recenter();
+            }, .246f, .062f);
+            gameMenuWalk = Button(paper, "VR WALK", new Vector3(.135f, -.073f, -.02f), ToggleRoomScaleWalk, .246f, .062f);
+            Button(paper, "GUIDE", new Vector3(-.135f, -.153f, -.02f), ToggleGuide, .246f, .062f);
+            Button(paper, "CLOSE", new Vector3(.135f, -.153f, -.02f), CloseGameMenu, .246f, .062f);
+            Text("Game menu input", paper, new Vector3(0f, -.228f, -.018f),
                 MenuInputLabel(touch: true), .033f, Ink);
 
             gameMenuMain = paper.gameObject;
@@ -176,8 +184,15 @@ namespace TipsyXR
             Modes.SetMode(mode);
         }
 
+        void ToggleRoomScaleWalk()
+        {
+            roomScaleTravel.SetDoubleWalk(!roomScaleTravel.DoubleWalk);
+            RefreshGameMenuMode();
+        }
+
         void RefreshGameMenuMode()
         {
+            if (gameMenuWalk) gameMenuWalk.SetLabel(roomScaleTravel.DoubleWalk ? "VR WALK 2X" : "VR WALK 1X");
             gameMenuMode.text = Modes.IsSwitching ? "STARTING PASSTHROUGH" :
                 Modes.CurrentMode == ExperienceMode.Passthrough ? "PASSTHROUGH ACTIVE" : "IMMERSIVE VR ACTIVE";
         }

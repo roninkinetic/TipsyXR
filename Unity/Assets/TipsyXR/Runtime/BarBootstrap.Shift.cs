@@ -37,7 +37,7 @@ namespace TipsyXR
             paceBoard.localPosition = new Vector3(-.58f, 1.91f, 1.23f);
             if (paceBoard.gameObject.activeSelf == tutorial) paceBoard.gameObject.SetActive(!tutorial);
             if (titleSign) titleSign.localPosition = new Vector3(-.78f, tutorial ? 1.87f : 2.15f, 1.45f);
-            if (notificationCard) notificationCard.transform.localPosition = new Vector3(.965f, tutorial ? 1.68f : 1.91f, 1.24f);
+            if (notificationCard) notificationCard.transform.localPosition = new Vector3(1.01f, tutorial ? 1.74f : 1.96f, 1.24f);
         }
 
         void OnTicketChanged()
@@ -109,12 +109,12 @@ namespace TipsyXR
                 finishDrawer.SetActive(false);
                 float elapsed = order.Patience.DurationSeconds - order.Patience.RemainingSeconds;
                 ShowPaceChange(pacing.RecordService(result.Score, elapsed, order.PrepTarget));
-                FinishMessage($"Served {order.Patron.DisplayName}.");
+                FinishMessage($"Served seat {seat + 1}, {order.Patron.DisplayName}.");
             }
             else
             {
                 ShowPaceChange(pacing.RecordFailedSubmission());
-                FinishMessage($"{order.Patron.DisplayName} · {updated.Feedback.Replace('\n', ' ')}");
+                FinishMessage($"SEAT {SeatCaption(seat, order.Patron.DisplayName)}\n{updated.Feedback}");
             }
             SetPreparationFocus(focusedPatronSeat);
             RefreshSeatCards();

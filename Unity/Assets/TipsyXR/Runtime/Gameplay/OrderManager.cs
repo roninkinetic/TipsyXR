@@ -201,7 +201,7 @@ namespace TipsyXR.Gameplay
 
         static Ticket RestoreSavedTicket(RecipeDefinition recipe, bool completed, string feedback, ResultSnapshot result)
         {
-            string note = ReadText(feedback, 160);
+            string note = ReadText(feedback, 512);
             if (string.IsNullOrEmpty(note))
                 note = completed ? "Served." : recipe.Id == GinTutorialId ? TutorialInstructions : OrderInstructions;
             return new Ticket(recipe, completed, false, RestoreResult(result, completed), note);
@@ -280,7 +280,7 @@ namespace TipsyXR.Gameplay
 
         public bool Submit(DrinkVessel vessel)
         {
-            if (!TryServeTicket(vessel, displayedTicket, out var updated, out var result)) return false;
+            if (!TryServeTicket(vessel, displayedTicket, requireRecipeItems: false, out var updated, out var result)) return false;
             DisplayPatronTicket(updated);
             OrderServed?.Invoke(result);
             return result.IsSatisfactory;
@@ -292,29 +292,33 @@ namespace TipsyXR.Gameplay
             result = null;
             if (IsPractice || (IsGinTutorial && !CurrentOrderComplete) || ticket.Practice || ticket.Recipe?.Id == GinTutorialId)
                 return false;
-            if (!TryServeTicket(vessel, ticket, out updated, out result)) return false;
+            if (!TryServeTicket(vessel, ticket, requireRecipeItems: true, out updated, out result)) return false;
             RefreshDisplay();
             OrderServed?.Invoke(result);
             return true;
         }
 
-        bool TryServeTicket(DrinkVessel vessel, Ticket ticket, out Ticket updated, out ScoreResult result)
+        bool TryServeTicket(DrinkVessel vessel, Ticket ticket, bool requireRecipeItems, out Ticket updated, out ScoreResult result)
         {
             updated = ticket;
             result = null;
-            if (!vessel || vessel.IsShaker || !vessel.IsLiquidAvailable || vessel.Grab.IsHeld || vessel.Mix.TotalMl <= .1f ||
+            if (!vessel || vessel.IsShaker || !vessel.IsLiquidAvailable || vessel.Grab.IsHeld ||
                 ticket.Recipe == null || ticket.Complete) return false;
             var mix = vessel.Mix;
+            bool empty = mix.TotalMl <= .1f;
+            if (empty && !requireRecipeItems) return false;
             var recipe = ticket.Recipe;
             result = DrinkScorer.Score(mix, recipe);
-            string correction = recipe.Id == GinTutorialId ? MissingTutorialPreparation(mix) : null;
-            if (correction != null && result.IsSatisfactory)
+            var diagnosis = empty ? (Message: "The glass is empty.", RequiresCorrection: true)
+                : DrinkScorer.DescribeCorrections(mix, recipe);
+            string tutorialInstruction = recipe.Id == GinTutorialId ? MissingTutorialPreparation(mix) : null;
+            bool rejectedByRecipe = tutorialInstruction != null || (requireRecipeItems && diagnosis.RequiresCorrection);
+            string correction = tutorialInstruction ?? (rejectedByRecipe || result.Score < .95f ? diagnosis.Message : null);
+            if (rejectedByRecipe && result.IsSatisfactory)
             {
-                // Regular tickets can pass with a missing finish. Shark waits for both tutorial actions.
                 result = new ScoreResult(DrinkScorer.SatisfactoryThreshold - .01f, correction, result.IngredientDeduction,
                     result.GlassDeduction, result.ProcessingDeduction, result.FinishDeduction, result.FillFactor, result.OverflowDeduction);
             }
-            correction ??= result.Score < .95f ? Correction(result, mix, recipe) : null;
             string note;
             if (result.IsSatisfactory)
             {
@@ -330,7 +334,11 @@ namespace TipsyXR.Gameplay
                 vessel.ClearDrink();
                 vessel.Grab.ResetHome();
             }
-            else note = $"Score {result.Score * 100f:0}/100\n{correction}";
+            else
+            {
+                string heading = rejectedByRecipe ? "Needs changes." : $"Score {result.Score * 100f:0}/100";
+                note = heading + "\n" + (correction ?? "Check the ticket and try again.");
+            }
             updated = new Ticket(recipe, result.IsSatisfactory, ticket.Practice, result, note);
             return true;
         }
@@ -364,32 +372,10 @@ namespace TipsyXR.Gameplay
                 if (!string.Equals(tag, "shaken", StringComparison.OrdinalIgnoreCase)) text.Append("  + ").Append(tag.Replace('_', ' '));
             if (CurrentRecipe.IcePreference == IcePreference.Required) text.Append("  + ice");
             else if (CurrentRecipe.IcePreference == IcePreference.Forbidden) text.Append("  /  No ice");
-            if (PreparationDisplay) PreparationDisplay.text = WrapForBoard(text.ToString(), 36);
+            if (PreparationDisplay) PreparationDisplay.text = WrapForBoard(text.ToString(), 31);
             if (!Display) return;
             text.Append("\n\n").Append(displayedTicket.Feedback).Append("\nServed: ").Append(ServedCount).Append("  Cash: $").Append(Cash);
             Display.text = WrapForBoard(text.ToString(), 38);
-        }
-
-        static string Correction(ScoreResult result, DrinkMix drink, RecipeDefinition recipe)
-        {
-            float beforeFill = Mathf.Clamp01(1f - result.IngredientDeduction - result.GlassDeduction -
-                result.ProcessingDeduction - result.FinishDeduction);
-            float fillDeduction = beforeFill * (1f - result.FillFactor);
-            float largest = Mathf.Max(result.IngredientDeduction, result.GlassDeduction, result.ProcessingDeduction,
-                result.FinishDeduction, result.OverflowDeduction, fillDeduction);
-            if (largest <= .01f) return "Check the ticket and try again.";
-            if (result.ProcessingDeduction >= largest)
-                return recipe.ProcessingTags.Contains("shaken") && !drink.ProcessingTags.Contains("shaken")
-                    ? "Finish the shaker round." : "Complete the ticket's preparation.";
-            if (result.IngredientDeduction >= largest) return "Check the ingredients and ratios.";
-            if (result.GlassDeduction >= largest) return "Check the glass on the ticket.";
-            if (result.FinishDeduction >= largest)
-            {
-                if (recipe.IcePreference == IcePreference.Required && !drink.HasIce) return "Remember the ice.";
-                if (recipe.IcePreference == IcePreference.Forbidden && drink.HasIce) return "Leave out the ice.";
-                return "Check the garnish count.";
-            }
-            return result.OverflowDeduction >= largest ? "Stop pouring at the fill mark." : "Pour to the fill shown above.";
         }
 
         static string WrapForBoard(string value, int columns)

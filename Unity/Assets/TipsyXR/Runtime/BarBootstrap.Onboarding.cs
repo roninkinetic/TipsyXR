@@ -45,7 +45,7 @@ namespace TipsyXR
             patronInputHint = AddMenuInputHint(card, -.157f);
 
             var prepCard = Child("Shark prep lesson", prepStation);
-            prepCard.localPosition = new Vector3(-.43f, 2.055f, 1.02f);
+            prepCard.localPosition = new Vector3(-.49f, 2.13f, .81f);
             prepCard.localRotation = Quaternion.Euler(-7f, 12f, 0);
             Card(prepCard, "Prep lesson paper", new Vector2(.55f, .245f), cream);
             prepHeading = Text("Prep lesson heading", prepCard, new Vector3(0, .074f, -.017f), "", .038f, Ink);

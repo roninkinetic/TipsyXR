@@ -39,7 +39,7 @@ namespace TipsyXR
                 trigger.GetComponent<Renderer>().enabled = false;
                 var zone = trigger.AddComponent<ServeZone>();
                 zone.Orders = Orders;
-                zone.RouteToSeat(() => CanServeAtSeat(seat), glass => ServePatronAtPad(seat, glass));
+                zone.RouteToSeat(() => CanServeAtSeat(seat), glass => ServePatronAtPad(seat, glass), () => !Orders.IsGinTutorial);
                 trigger.SetActive(false);
                 servingPads[i] = (zone, border.GetComponent<Renderer>(), paper.GetComponent<Renderer>(), label, arrow);
             }
@@ -69,7 +69,7 @@ namespace TipsyXR
                 var paper = accepting ? cream : wheat;
                 if (pad.Paper.sharedMaterial != paper) pad.Paper.sharedMaterial = paper;
                 string status = accepting ? (ready ? "RELEASE" : "SERVE") : "SERVED";
-                string caption = patron == null ? "OPEN SEAT" : patron.DisplayName + "\n" + status;
+                string caption = SeatCaption(i, patron == null ? "OPEN SEAT" : patron.DisplayName + "\n" + status);
                 if (pad.Label.text != caption) pad.Label.text = caption;
                 var ink = accepting ? ReadyInk : Ink;
                 if (pad.Label.color != ink) pad.Label.color = ink;
@@ -77,6 +77,6 @@ namespace TipsyXR
         }
 
         static bool HandCanServe(XRHand hand, ServeZone zone) => hand.HeldObject &&
-            hand.HeldObject.TryGetComponent<DrinkVessel>(out var vessel) && zone.CanServeAtPlacement(vessel);
+            hand.HeldObject.TryGetComponent<DrinkVessel>(out var vessel) && vessel.Mix.TotalMl > .1f && zone.CanServeAtPlacement(vessel);
     }
 }
